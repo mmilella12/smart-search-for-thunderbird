@@ -1,0 +1,67 @@
+# Manual release: GitHub → Actions → Release → Run workflow, then type the new version.
+# Runs only if the version is higher than the one in manifest.json. Then it:
+# 1. writes the version to manifest.json and commits it
+# 2. builds the .xpi and creates a GitHub Release with it
+# 3. updates updates.json on main, so Thunderbird installs the new version.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New version, higher than the one in manifest.json (e.g. 0.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Check the version and write it to manifest.json
+        run: python3 scripts/bump_version.py "$VERSION"
+
+      - name: Stop if this version was already released
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "::error::Release v$VERSION already exists."
+            exit 1
+          fi
+
+      - name: Commit the new version
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Release v$VERSION"
+          git push origin HEAD:main
+
+      - name: Build .xpi and updates.json
+        run: python3 scripts/build.py --repo "$GITHUB_REPOSITORY"
+
+      - name: Create GitHub Release
+        run: |
+          gh release create "v$VERSION" dist/*.xpi \
+            --target "$(git rev-parse HEAD)" \
+            --title "v$VERSION" \
+            --generate-notes
+
+      # Published last, so Thunderbird never sees a version whose .xpi does not exist yet.
+      - name: Publish updates.json on main
+        run: |
+          cp dist/updates.json updates.json
+          git add updates.json
+          git commit -m "Update updates.json to v$VERSION"
+          git push origin HEAD:main
