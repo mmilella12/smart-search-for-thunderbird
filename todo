@@ -1,0 +1,33 @@
+Salvare il listing
+
+
+The big win: don't re-read everything on every search
+Their approach has these parts:
+A saved index.
+Live updates from Thunderbird's new/moved/copied/deleted/updated message events.
+A daily catch-up for mail newer than the last indexed message.
+A "Verify & repair" button.
+Their design record also has a lesson for us: message ids change after every restart. Keying their index on them silently hid 75–100% of the newest mail, so anything we store must use accountId + headerMessageId.
+For us, I'd cache the extracted text, not build a fuzzy index. We'd store the subject and body text of each message and search that copy in memory. A text copy keeps exact substring, whole-word and regex matching exact. Only new or changed messages would need getFull(). Searching tens of MB of text in memory should take about a second instead of minutes.
+What to do with encrypted mail (saving decrypted text to disk defeats the encryption):
+(a) Recommended: cache plain mail on disk, and keep encrypted mail in memory for the current session only. Re-decrypting about 250 messages once per session is cheap.
+(b) Opt-in saving to disk, as OmniSearch does.
+(c) Encrypt the cache with a key that's only held in memory. That needs a passphrase every session, which is a lot of complexity.
+Accuracy and usability ideas
+Query syntax like from:, to:, after:, before: and newer_than:. They show the resolved filter as a chip and report filters they can't understand instead of silently ignoring them. That's our planned phase 3, and their approach is a good model.
+Search recipients too. We don't search To/Cc at all today.
+Ranking: they rank matches in the subject or sender higher and favour newer mail. Our results arrive in folder order.
+What not to copy
+Typo tolerance: it goes against our "exact, predictable" goal. It could become the planned "fuzzy" mode.
+Their 4,000-character body cap: words further down long emails are never found, which would hurt accuracy.
+Dropping quoted replies: it reduces duplicate hits, but a word that appears only in the quoted part is then missed. At most it could be an option.
+Suggested order
+Start with ideas 1–3. They're small, and duplicate-skipping alone may remove about a third of the work if you use Gmail. Then add timing to the activity log so we can measure the gain before deciding whether to build the text cache.
+
+
+
+
+
+Altro da capire
+
+
