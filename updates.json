@@ -3,11 +3,11 @@
     "thunderbird-smart-search@extensions": {
       "updates": [
         {
-          "version": "0.1.1",
-          "update_link": "https://github.com/mmilella12/thunderbird-smart-search/releases/download/v0.1.1/exact-search-0.1.1.xpi",
+          "version": "0.2.0",
+          "update_link": "https://github.com/mmilella12/thunderbird-smart-search/releases/download/v0.2.0/exact-search-0.2.0.xpi",
           "applications": {
             "gecko": {
-              "strict_min_version": "115.0"
+              "strict_min_version": "128.0"
             }
           }
         }
