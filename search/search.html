@@ -8,6 +8,49 @@
 <body>
   <h1>Exact Search</h1>
 
+  <button id="logButton" type="button" title="Activity log: errors, warnings and encrypted messages"
+          aria-controls="logPanel" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor"
+         stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2.5" y="3.5" width="19" height="17" rx="3"/>
+      <path d="M2.5 8h19"/>
+      <path d="M7 12.5l2.5 2.25L7 17"/>
+      <path d="M12 17h5"/>
+    </svg>
+    <span id="logBadge" hidden></span>
+  </button>
+
+  <aside id="logPanel" hidden aria-label="Activity log">
+    <header>
+      <h2>Activity log</h2>
+      <button id="logClose" type="button" title="Close (Esc)" aria-label="Close">✕</button>
+    </header>
+    <p id="logSummary"></p>
+    <div id="logTabs" role="tablist">
+      <button type="button" role="tab" data-filter="all" aria-selected="true">All <span></span></button>
+      <button type="button" role="tab" data-filter="error">Errors <span></span></button>
+      <button type="button" role="tab" data-filter="warn">Warnings <span></span></button>
+      <button type="button" role="tab" data-filter="encrypted">Encrypted <span></span></button>
+    </div>
+    <div id="logEncryptedFilter" hidden>
+      <label><input type="radio" name="encFilter" value="all" checked> All</label>
+      <label><input type="radio" name="encFilter" value="decrypted"> Decrypted</label>
+      <label><input type="radio" name="encFilter" value="notext"> Decrypted, no text</label>
+      <label><input type="radio" name="encFilter" value="failed"> Not decrypted</label>
+      <label><input type="radio" name="encFilter" value="nomatch"> No match</label>
+    </div>
+    <div id="logActions">
+      <input id="logFilter" type="search" placeholder="Filter the log (subject, sender, word…)">
+      <button id="logInspect" type="button"
+              title="Select a message in Thunderbird's message list, then click here: it is read, decrypted and matched against the words typed above, and everything is shown here">
+        Inspect selected message</button>
+      <button id="logCopy" type="button" title="Copy the entries shown (without the text previews)">Copy</button>
+      <button id="logClear" type="button">Clear</button>
+    </div>
+    <p id="logNote"></p>
+    <ol id="logList"></ol>
+  </aside>
+
   <form id="form">
     <input id="query" type="search" placeholder='Words to find in subject and body, "exact phrase" in quotes' required autofocus>
 
@@ -41,6 +84,10 @@
 
   <progress id="progress" hidden></progress>
   <p id="status" aria-live="polite"></p>
+  <p id="statusActions" hidden>
+    <button id="showEncrypted" type="button">🔓 Show the encrypted messages checked</button>
+    <button id="showProblems" type="button">⚠️ Show errors and warnings</button>
+  </p>
   <details id="undecrypted" hidden>
     <summary></summary>
     <p class="hint">

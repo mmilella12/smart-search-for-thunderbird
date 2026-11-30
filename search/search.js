@@ -1,20 +1,34 @@
 // Search page UI. Owner: Person B.
-import { search } from "../lib/search.js";
+import { inspectMessage, search } from "../lib/search.js";
+import { errorText, log } from "../lib/log.js";
+import { initLogPanel, openLog } from "./log-panel.js";
 
 const $ = (id) => document.getElementById(id);
+const MAX_INSPECTED = 20;
 let controller = null;
 
 $("mode").addEventListener("change", syncCombine);
 syncCombine();
+initLogPanel({ onInspect: inspectSelected });
+$("showEncrypted").addEventListener("click", () => openLog("encrypted"));
+$("showProblems").addEventListener("click", () => openLog("warn"));
+
+// Anything unexpected in this page also goes to the log panel.
+window.addEventListener("error", (event) => log.error(`Unexpected error: ${event.message}`, {
+  source: `${event.filename}:${event.lineno}`,
+}));
+window.addEventListener("unhandledrejection", (event) => log.error(`Unexpected error: ${errorText(event.reason)}`));
 
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   controller?.abort(); // a new search replaces the running one
   const own = (controller = new AbortController());
+  log.clear(); // the log panel shows the current search
 
   $("results").replaceChildren();
   $("undecrypted").hidden = true;
   $("undecryptedList").replaceChildren();
+  $("statusActions").hidden = true;
   $("status").textContent = "Searching…";
   $("cancel").disabled = false;
   $("progress").removeAttribute("value"); // indeterminate until the first count
@@ -51,6 +65,7 @@ $("form").addEventListener("submit", async (event) => {
     // Invalid regex and "no words" errors come with a readable message.
     const hint = /permission/i.test(error.message) ? " (check the extension's permissions)" : "";
     $("status").textContent = `Error: ${error.message}${hint}`;
+    log.error(`Search failed: ${errorText(error)}${hint}`);
   } finally {
     if (own === controller) {
       $("cancel").disabled = true;
@@ -60,6 +75,46 @@ $("form").addEventListener("submit", async (event) => {
 });
 
 $("cancel").addEventListener("click", () => controller?.abort());
+
+/**
+ * Runs the search pipeline on the messages selected in Thunderbird's message
+ * list, with the words currently typed, and shows the details in the log.
+ */
+async function inspectSelected() {
+  const options = {
+    query: $("query").value,
+    mode: $("mode").value,
+    caseSensitive: $("caseSensitive").checked,
+    combine: $("combine").value,
+  };
+  try {
+    // This page is a tab of its own, so look at the mail tabs (active ones first).
+    const mailTabs = (await messenger.mailTabs.query({})).sort((a, b) => Number(b.active) - Number(a.active));
+    if (mailTabs.length === 0) {
+      log.warn("Inspect: no mail tab is open in Thunderbird.");
+      return;
+    }
+    let messages = [];
+    for (const mailTab of mailTabs) {
+      const list = await messenger.mailTabs.getSelectedMessages(mailTab.tabId ?? mailTab.id);
+      if (list.messages.length) {
+        messages = list.messages;
+        break;
+      }
+    }
+    if (messages.length === 0) {
+      log.warn("Inspect: first select one or more messages in Thunderbird's message list, then click Inspect again.");
+      return;
+    }
+    if (messages.length > MAX_INSPECTED) {
+      log.info(`Inspect: ${messages.length} messages selected, inspecting the first ${MAX_INSPECTED}.`);
+      messages = messages.slice(0, MAX_INSPECTED);
+    }
+    for (const message of messages) await inspectMessage(message, options);
+  } catch (error) {
+    log.error(`Inspect failed: ${errorText(error)}`);
+  }
+}
 
 function syncCombine() {
   // A regex is a single pattern: there are no separate words to combine.
@@ -82,6 +137,8 @@ function readFilters() {
 
 function showProgress(progress, found) {
   if (!progress) return;
+  $("statusActions").hidden = false;
+  $("showEncrypted").hidden = progress.decrypted + progress.undecryptable === 0;
   const bar = $("progress");
   if (progress.total > 0) {
     bar.max = progress.total;
@@ -102,7 +159,7 @@ function summary(progress, found, cancelled) {
   let text = `${cancelled ? "Cancelled" : "Done"}: ${found} messages found`;
   if (!progress) return `${text}.`;
   text += ` in ${progress.done} checked.${cryptoCounts(progress)}`;
-  if (progress.errors) text += ` ${progress.errors} could not be read (see the console).`;
+  if (progress.errors) text += ` ${progress.errors} could not be read (see the activity log, top right).`;
   return text;
 }
 

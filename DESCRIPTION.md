@@ -16,6 +16,18 @@ Thunderbird's built-in search (`messages.query()` with `body`, `subject` or `ful
   - **An exception** (`Error reading message N`), for PGP/MIME messages encrypted to a key Thunderbird does not have. The message is then read again with `{decrypt: false}`: `decryptionStatus: "skipped"` means it is encrypted, so it counts as not decrypted rather than as a read error.
   - An inline PGP block still present after decryption could not be decrypted. It is removed before matching, so random letters of the ciphertext do not match.
 - After the search, the page lists every encrypted message that could not be decrypted, with the reason. Click one to open it in Thunderbird and see the error there.
+
+### Checking that encrypted mail is really read: the activity log
+The round button in the top right corner of the search page opens the **activity log**. Its badge counts the errors (red) and warnings (orange) of the current search. The log is cleared when a new search starts. Every entry is also written to the developer console (`about:debugging` → Inspect).
+- **Tabs:** All, Errors, Warnings, **Encrypted**. The Encrypted tab has one entry per encrypted message checked: ✅ decrypted and text read, ⚠️ decrypted but **no text** found, 🔒 not decrypted. It has sub-filters (decrypted, decrypted with no text, not decrypted, no match), plus a free-text filter over everything.
+- **Each encrypted entry shows:**
+  - the subject in Thunderbird's database (`...`) and the decrypted subject used for the search;
+  - how many characters of text were read, with a preview of them;
+  - for each search word, how many hits in subject and body, and the outcome (`MATCH in body`, `no match (not found: "x")`, excluded by a filter);
+  - under *Details*: the decryption status, Thunderbird's error, and the **MIME structure** returned by `getFull()`, with the parts that were searched marked.
+- **Inspect selected message:** select one or more messages in Thunderbird's message list, then click it. The same reading, decryption and matching as the search runs on them, with the words currently typed. Use it on a message the search should have found.
+- **Copy** copies the entries shown, without the text previews, which contain email content. If clipboard access is refused, it saves `exact-search-log.txt` instead.
+- Warnings also report a message whose subject is `...` but which Thunderbird did not see as encrypted, and messages whose body is not downloaded (headers only).
 - **Speed:** with no index, every message is read (and decrypted) at search time. Large mailboxes take a while. The date filters and, later, the folder picker reduce the work.
 
 ## Layout
@@ -32,11 +44,13 @@ Hack-week/
 ├── search/              user interface        (Person B)
 │   ├── search.html
 │   ├── search.css
-│   └── search.js
+│   ├── search.js
+│   └── log-panel.js     activity log panel (button in the top right corner)
 └── lib/                 search engine         (Person A)
     ├── matchers.js
     ├── body.js
-    └── search.js
+    ├── search.js
+    └── log.js           activity log shared by the engine and the panel
 ```
 
 ## File by file
@@ -74,8 +88,13 @@ Connects the form to the search engine.
 - `readFilters()` reads the filter fields. Dates are whole days in local time.
 - `renderResult()` shows the subject (🔒 for decrypted messages) and sender, date and folder, plus the snippets with `<mark>` around the matched text. Clicking a result (or pressing Enter) opens the message with `messenger.messageDisplay.open()`.
 - Progress bar and status line from `onProgress`, with live counts of encrypted messages decrypted / not decrypted. At the end, `#undecrypted` lists the encrypted messages that could not be decrypted (clickable), with the reason and what to check.
+- "Show the encrypted messages checked" / "Show errors and warnings" open the activity log on that tab.
+- `inspectSelected()` gets the messages selected in Thunderbird's mail tab (`mailTabs.getSelectedMessages()`) and passes them to `inspectMessage()`.
 - **TODO:** folder picker → `filters.folderIds`.
 - **Security rule:** always use `textContent` or `createElement`, **never** `innerHTML` with text coming from emails.
+
+### `search/log-panel.js` (Person B)
+The activity log panel (see [the activity log](#checking-that-encrypted-mail-is-really-read-the-activity-log)). `initLogPanel({onInspect})` connects it; `openLog(tab, encryptedFilter)` opens it on a tab. It renders the newest 1500 matching entries; the filter reaches older ones.
 
 ### `lib/matchers.js` (Person A)
 Decides whether and where a text matches the query.
@@ -89,6 +108,11 @@ Decides whether and where a text matches the query.
 ### `lib/body.js` (Person A)
 - `extractText(fullMessage)` takes the result of `messenger.messages.getFull()` and returns the body text. It walks all nested `parts` and skips attachments. In `multipart/alternative` it prefers `text/plain` and otherwise converts `text/html` to text (`messengerUtilities.convertToPlainText()` when available, otherwise a `DOMParser` fallback).
 - `extractSubject(fullMessage, headerSubject)` returns the real subject, including the protected subject of encrypted messages (see [Encrypted email](#encrypted-email)).
+- `describeStructure(fullMessage)` returns a readable outline of the MIME tree for the log, marking the parts the search reads.
+
+### `lib/log.js` (Person A)
+- `log.info/warn/error(text, details)` add an entry. `log.encrypted(text, details)` adds the entry of one encrypted message checked; it is a warning when the message was not decrypted or has no text.
+- `log.entries()`, `log.clear()`, `log.subscribe(fn)` (called with each new entry, or `null` on clear). At most 20000 entries are kept.
 
 ### `lib/search.js` (Person A)
 - `search({query, mode, caseSensitive, combine, filters, signal, onProgress})` is an async generator: it yields matching messages one at a time so the UI can show them right away.
@@ -96,7 +120,9 @@ Decides whether and where a text matches the query.
   2. the sender filter on the message header;
   3. `getFull(id, {decrypt: true})` in batches of 8 messages (see [Encrypted email](#encrypted-email) for failures), then `extractSubject()` and `extractText()`;
   4. each term is matched in the subject and in the body; the subject filter and has-attachment filter are checked;
-  5. stops at the next batch if `signal` is aborted.
+  5. stops at the next batch if `signal` is aborted;
+  6. logs the start, each page listed, each encrypted message (with what was read), errors, and a summary at the end.
+- `inspectMessage(message, {query, mode, caseSensitive, combine})` runs steps 3–4 on one message, ignoring the filters, and logs everything, with a longer text preview.
 
 ## Contract between Person A and Person B
 The two halves talk only through `search()`. Each result has this shape (fake version for testing the UI alone):
