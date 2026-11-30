@@ -1,0 +1,19 @@
+{
+  "manifest_version": 2,
+  "name": "Ricerca Esatta",
+  "version": "0.1.0",
+  "description": "Ricerca esatta nel corpo delle email (scheletro).",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "ricerca-esatta@example.com",
+      "strict_min_version": "115.0"
+    }
+  },
+  "permissions": ["messagesRead", "accountsRead"],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "browser_action": {
+    "default_title": "Ricerca Esatta"
+  }
+}

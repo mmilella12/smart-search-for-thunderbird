@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <title>Ricerca Esatta</title>
+  <link rel="stylesheet" href="search.css">
+</head>
+<body>
+  <h1>Ricerca Esatta</h1>
+
+  <form id="form">
+    <input id="query" type="text" placeholder="Testo da cercare" required>
+
+    <select id="mode">
+      <option value="substring">Sottostringa esatta</option>
+      <option value="word">Parola intera</option>
+      <option value="regex">Regex</option>
+      <!-- TODO: aggiungere "fuzzy" nella fase 2 -->
+    </select>
+
+    <label><input id="caseSensitive" type="checkbox"> Maiuscole/minuscole</label>
+
+    <fieldset id="filters">
+      <legend>Filtri</legend>
+      <input id="from" type="text" placeholder="Mittente">
+      <input id="subject" type="text" placeholder="Oggetto">
+      <label>Dal <input id="fromDate" type="date"></label>
+      <label>Al <input id="toDate" type="date"></label>
+      <label><input id="hasAttachment" type="checkbox"> Con allegati</label>
+      <!-- TODO: selettore cartella/account (messenger.accounts.list()) -->
+    </fieldset>
+
+    <button type="submit">Cerca</button>
+    <button type="button" id="cancel" disabled>Annulla</button>
+  </form>
+
+  <p id="status"></p>
+  <ul id="results"></ul>
+
+  <script type="module" src="search.js"></script>
+</body>
+</html>
