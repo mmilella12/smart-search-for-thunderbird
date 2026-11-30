@@ -1,17 +1,16 @@
 // Search page UI. Owner: Person B.
 import { inspectMessage, search } from "../lib/search.js";
 import { errorText, log } from "../lib/log.js";
-import { initLogPanel, openLog } from "./log-panel.js";
+import { initLogPanel } from "./log-panel.js";
 
 const $ = (id) => document.getElementById(id);
 const MAX_INSPECTED = 20;
+const MAX_FOLDER_NAMES = 3; // in the meta line of a result; the tooltip has all of them
+const SCOPE_KEY = "exactSearch.scope"; // localStorage: accounts excluded, Junk and Trash
 let controller = null;
 
-$("mode").addEventListener("change", syncCombine);
-syncCombine();
 initLogPanel({ onInspect: inspectSelected });
-$("showEncrypted").addEventListener("click", () => openLog("encrypted"));
-$("showProblems").addEventListener("click", () => openLog("warn"));
+initScope();
 
 // Anything unexpected in this page also goes to the log panel.
 window.addEventListener("error", (event) => log.error(`Unexpected error: ${event.message}`, {
@@ -28,7 +27,6 @@ $("form").addEventListener("submit", async (event) => {
   $("results").replaceChildren();
   $("undecrypted").hidden = true;
   $("undecryptedList").replaceChildren();
-  $("statusActions").hidden = true;
   $("status").textContent = "Searching…";
   $("cancel").disabled = false;
   $("progress").removeAttribute("value"); // indeterminate until the first count
@@ -38,11 +36,8 @@ $("form").addEventListener("submit", async (event) => {
   let last = null;
   try {
     const stream = search({
-      query: $("query").value,
-      mode: $("mode").value,
-      caseSensitive: $("caseSensitive").checked,
-      combine: $("combine").value,
-      filters: readFilters(),
+      ...readOptions(),
+      filters: { encryptedOnly: $("encryptedOnly").checked, ...readScope() },
       signal: own.signal,
       onProgress: (progress) => {
         if (own !== controller) return;
@@ -54,7 +49,7 @@ $("form").addEventListener("submit", async (event) => {
     for await (const result of stream) {
       if (own !== controller) return;
       found++;
-      $("results").append(renderResult(result));
+      insertResult(renderResult(result), result.rank);
       showProgress(result.progress, found);
     }
     if (own !== controller) return;
@@ -81,12 +76,7 @@ $("cancel").addEventListener("click", () => controller?.abort());
  * list, with the words currently typed, and shows the details in the log.
  */
 async function inspectSelected() {
-  const options = {
-    query: $("query").value,
-    mode: $("mode").value,
-    caseSensitive: $("caseSensitive").checked,
-    combine: $("combine").value,
-  };
+  const options = readOptions();
   try {
     // This page is a tab of its own, so look at the mail tabs (active ones first).
     const mailTabs = (await messenger.mailTabs.query({})).sort((a, b) => Number(b.active) - Number(a.active));
@@ -116,36 +106,108 @@ async function inspectSelected() {
   }
 }
 
-function syncCombine() {
-  // A regex is a single pattern: there are no separate words to combine.
-  $("combine").disabled = $("mode").value === "regex";
+/**
+ * The page offers exact substring matching with all words required. The
+ * engine also has "word" and "regex" modes and combine: "any".
+ */
+function readOptions() {
+  return { query: $("query").value, mode: "substring", combine: "all", caseSensitive: $("caseSensitive").checked };
 }
 
-function readFilters() {
-  const filters = {};
-  const from = $("from").value.trim();
-  const subject = $("subject").value.trim();
-  if (from) filters.from = from;
-  if (subject) filters.subject = subject;
-  // <input type="date"> gives "YYYY-MM-DD"; read it as local time, whole day included.
-  if ($("fromDate").value) filters.fromDate = new Date(`${$("fromDate").value}T00:00:00`);
-  if ($("toDate").value) filters.toDate = new Date(`${$("toDate").value}T23:59:59.999`);
-  if ($("hasAttachment").checked) filters.hasAttachment = true;
-  // TODO: folderIds from a folder/account picker (messenger.accounts.list())
-  return filters;
+/**
+ * Fills the Accounts dropdown (one checkbox per account) and restores the
+ * choices saved by the last search page.
+ */
+async function initScope() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(SCOPE_KEY)) ?? {};
+  } catch {
+    // Unreadable: start from the defaults.
+  }
+  const excluded = new Set(saved.excludeAccountIds ?? []);
+  $("includeJunkTrash").checked = Boolean(saved.includeJunkTrash);
+  try {
+    for (const account of await messenger.accounts.list(false)) {
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = account.id;
+      box.checked = !excluded.has(account.id);
+      const label = document.createElement("label");
+      label.append(box, ` ${account.name}`);
+      $("accountList").append(label);
+    }
+  } catch (error) {
+    log.error(`Could not list the accounts: ${errorText(error)}`);
+  }
+  syncScopeSummary();
+  $("scope").addEventListener("change", () => {
+    localStorage.setItem(SCOPE_KEY, JSON.stringify(readScope()));
+    syncScopeSummary();
+  });
+  // Close the dropdown on a click anywhere else.
+  document.addEventListener("click", (event) => {
+    if (!$("scope").contains(event.target)) $("scope").open = false;
+  });
+}
+
+/** The accounts left unchecked, and whether Junk and Trash are searched. */
+function readScope() {
+  const boxes = [...$("accountList").querySelectorAll("input")];
+  return {
+    excludeAccountIds: boxes.filter((box) => !box.checked).map((box) => box.value),
+    includeJunkTrash: $("includeJunkTrash").checked,
+  };
+}
+
+function syncScopeSummary() {
+  const boxes = [...$("accountList").querySelectorAll("input")];
+  const checked = boxes.filter((box) => box.checked).length;
+  const accounts = checked === boxes.length ? "All accounts" : `${checked} of ${boxes.length} accounts`;
+  $("scopeSummary").textContent = `${accounts}${$("includeJunkTrash").checked ? " + Junk/Trash" : ""}`;
+}
+
+/**
+ * Results arrive in the order their reads finish, not quite newest first:
+ * each one goes before the results ranked after it. Usually that is the end
+ * of the list, so the search starts from there.
+ */
+function insertResult(li, rank) {
+  li.dataset.rank = rank;
+  let before = $("results").lastElementChild;
+  while (before && Number(before.dataset.rank) > rank) before = before.previousElementSibling;
+  if (before) before.after(li);
+  else $("results").prepend(li);
 }
 
 function showProgress(progress, found) {
   if (!progress) return;
-  $("statusActions").hidden = false;
-  $("showEncrypted").hidden = progress.decrypted + progress.undecryptable === 0;
   const bar = $("progress");
+  if (progress.listing) {
+    // Messages are read newest first, so the whole list comes first.
+    if (progress.listTotal > 0) {
+      bar.max = Math.max(progress.listTotal, progress.listed);
+      bar.value = progress.listed;
+      $("status").textContent = `Listing messages… ${count(progress.listed)} of ${count(progress.listTotal)}.`;
+    } else {
+      $("status").textContent = `Listing messages… ${count(progress.listed)} so far.`;
+    }
+    return;
+  }
   if (progress.total > 0) {
     bar.max = progress.total;
     bar.value = progress.done;
   }
-  const total = `${progress.total}${progress.listing ? "+" : ""}`;
-  $("status").textContent = `Searching… ${progress.done} of ${total} messages checked, ${found} found.${cryptoCounts(progress)}`;
+  $("status").textContent = `Searching… ${count(progress.done)} of ${count(progress.total)} messages read, `
+    + `${count(found)} found.${duplicateCount(progress)}${cryptoCounts(progress)}`;
+}
+
+function duplicateCount(progress) {
+  return progress.duplicates ? ` ${count(progress.duplicates)} duplicate copies (same message in several folders) skipped.` : "";
+}
+
+function count(number) {
+  return number.toLocaleString();
 }
 
 function cryptoCounts(progress) {
@@ -158,7 +220,7 @@ function cryptoCounts(progress) {
 function summary(progress, found, cancelled) {
   let text = `${cancelled ? "Cancelled" : "Done"}: ${found} messages found`;
   if (!progress) return `${text}.`;
-  text += ` in ${progress.done} checked.${cryptoCounts(progress)}`;
+  text += ` in ${count(progress.done)} read.${duplicateCount(progress)}${cryptoCounts(progress)}`;
   if (progress.errors) text += ` ${progress.errors} could not be read (see the activity log, top right).`;
   return text;
 }
@@ -178,7 +240,7 @@ function showUndecrypted(items) {
   $("undecrypted").hidden = false;
 }
 
-function renderResult({ message, subject, snippets, encrypted, decrypted }) {
+function renderResult({ message, folders, subject, snippets, encrypted, decrypted }) {
   // Always use textContent / DOM nodes, NEVER innerHTML with email text.
   const li = document.createElement("li");
   li.tabIndex = 0;
@@ -196,7 +258,12 @@ function renderResult({ message, subject, snippets, encrypted, decrypted }) {
 
   const meta = document.createElement("div");
   meta.className = "meta";
-  meta.textContent = [message.author, formatDate(message.date), message.folder?.name].filter(Boolean).join(" · ");
+  const names = [...new Set((folders ?? [message.folder]).map((folder) => folder?.name).filter(Boolean))];
+  const shown = names.length > MAX_FOLDER_NAMES
+    ? `${names.slice(0, MAX_FOLDER_NAMES).join(", ")} +${names.length - MAX_FOLDER_NAMES}`
+    : names.join(", ");
+  meta.textContent = [message.author, formatDate(message.date), shown].filter(Boolean).join(" · ");
+  if (names.length > 1) meta.title = `In ${names.length} folders: ${names.join(", ")}`;
 
   li.append(title, meta);
   for (const snippet of snippets) {

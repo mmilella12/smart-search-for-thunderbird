@@ -3,17 +3,17 @@
 A minimal skeleton of a Thunderbird extension that searches text directly inside email bodies. The places still to be written are marked `// TODO:` in the code (`<!-- TODO -->` in HTML, `/* TODO */` in CSS).
 
 ## Current state
-- **Works:** one or more words (or `"exact phrases"` in quotes) are searched in the **subject and body** of every message, including **encrypted (OpenPGP / S/MIME) messages**. By default all words must appear, each in the subject or the body; "Any word" accepts messages with at least one. Results show subject, sender, date, folder and highlighted snippets, with a progress bar and Cancel.
-- **Not done yet:** folder/account picker (all folders are searched), fuzzy search.
+- **Works:** one or more words (or `"exact phrases"` in quotes) are searched in the **subject and body** of every message, including **encrypted (OpenPGP / S/MIME) messages**. All words must appear, each in the subject or the body. Messages are searched **newest first**, so results come in reverse chronological order. "Encrypted only" restricts the search to encrypted messages. Junk and Trash are skipped unless asked, accounts can be excluded (Accounts menu), and a message stored in several folders (Gmail labels) is read once and shown once, with all its folders. Results show subject, sender, date, folders and highlighted snippets, with a progress bar (exact total from the folder counts) and Cancel.
+- **Not done yet:** picking single folders, fuzzy search.
 
 ## Encrypted email
-Thunderbird's built-in search (`messages.query()` with `body`, `subject` or `fullText`) reads its database, which never contains the content of encrypted messages. So the extension does not use it for text: it loads every candidate message with `messages.getFull(id, {decrypt: true})` (Thunderbird 125+), which returns the **decrypted** MIME tree, and matches the text itself.
+Thunderbird's built-in search (`messages.query()` with `body`, `subject` or `fullText`) reads its database, which never contains the content of encrypted messages. So the extension does not use it for text: it loads every candidate message with `messages.getFull()` and matches the text itself. The first read is `{decrypt: false}`, which skips decoding the attachments. Only if the message is encrypted (`decryptionStatus: "skipped"`, or an encrypted MIME part / PGP block that Thunderbird's own check missed) is it read again with `{decrypt: true}` (Thunderbird 125+), which returns the **decrypted** MIME tree. Both reads load the whole raw message, so the saving is the decoded attachments only; the summary in the log gives the time of the search and the number of second reads, for comparing.
 - **Subject:** encrypting clients hide the real subject. Thunderbird sends `...` as the visible subject and puts the real one in "protected headers" inside the encrypted part. `extractSubject()` takes the subject from there, so encrypted subjects are searched and shown correctly.
 - **Filters:** for the same reason, the Subject and Has-attachments filters are checked after decryption (attachments via `messages.listAttachments()`, which sees inside encrypted messages). Only the dates are passed to `messages.query()`, because the Date header is never encrypted.
 - **What Thunderbird decrypts:** PGP/MIME, inline PGP (`-----BEGIN PGP MESSAGE-----` in the text) and S/MIME. It uses only keys and certificates that are in Thunderbird itself (OpenPGP Key Manager, Certificate Manager). Keys that exist only in GnuPG (`~/.gnupg`) are not used. Decryption for extensions never asks the user anything (`MimeTreeDecrypter({disablePrompts: true})` in Thunderbird's `ExtensionMessages.sys.mjs`).
 - **When decryption fails** the body cannot be searched. The subject still is, so a message whose subject is not protected can still match (shown with ⚠️). Thunderbird reports failures in two ways, and `readMessage()` in `lib/search.js` handles both:
   - `decryptionStatus: "fail"` with no body parts. This happens when Thunderbird has no access to its keys, e.g. a **Primary Password** is set and not yet entered (`Services.logins.isLoggedIn` is false; opening any encrypted message in Thunderbird unlocks it). It also happens when S/MIME decryption fails.
-  - **An exception** (`Error reading message N`), for PGP/MIME messages encrypted to a key Thunderbird does not have. The message is then read again with `{decrypt: false}`: `decryptionStatus: "skipped"` means it is encrypted, so it counts as not decrypted rather than as a read error.
+  - **An exception** (`Error reading message N`), for PGP/MIME messages encrypted to a key Thunderbird does not have. The plain read already showed the message is encrypted, so it counts as not decrypted rather than as a read error. (If the plain read fails, e.g. S/MIME without `smime-type`, the decrypting read is tried anyway; only when both fail is it a read error.)
   - An inline PGP block still present after decryption could not be decrypted. It is removed before matching, so random letters of the ciphertext do not match.
 - After the search, the page lists every encrypted message that could not be decrypted, with the reason. Click one to open it in Thunderbird and see the error there.
 
@@ -28,7 +28,7 @@ The round button in the top right corner of the search page opens the **activity
 - **Inspect selected message:** select one or more messages in Thunderbird's message list, then click it. The same reading, decryption and matching as the search runs on them, with the words currently typed. Use it on a message the search should have found.
 - **Copy** copies the entries shown, without the text previews, which contain email content. If clipboard access is refused, it saves `exact-search-log.txt` instead.
 - Warnings also report a message whose subject is `...` but which Thunderbird did not see as encrypted, and messages whose body is not downloaded (headers only).
-- **Speed:** with no index, every message is read (and decrypted) at search time. Large mailboxes take a while. The date filters and, later, the folder picker reduce the work.
+- **Speed:** with no index, every message is read (and decrypted) at search time. Large mailboxes take a while. What reduces the work: duplicate copies (Gmail labels) are read once, Junk and Trash are skipped, accounts can be excluded, encrypted messages are the only ones read twice, and 16 reads run at the same time so a slow one (IMAP download, big decryption) does not hold up the others. "Encrypted only" does not make it faster: Thunderbird's database does not record which messages are encrypted, so every message is still read and the others are discarded afterwards.
 
 ## Layout
 ```
@@ -60,7 +60,7 @@ Tells Thunderbird what the extension is.
 - `permissions`: `messagesRead` to read messages, `accountsRead` to read accounts and folders.
 - `browser_action`: the toolbar button.
 - `background`: the always-running script (`background.js`).
-- `strict_min_version: 128.0`: minimum Thunderbird version. Decrypting in `messages.getFull()` needs Thunderbird 125+, and 128 is the matching ESR. To switch to `manifest_version: 3`, rename `browser_action` to `action`, in both `manifest.json` and `background.js`.
+- `strict_min_version: 128.0.1`: minimum Thunderbird version. Decrypting in `messages.getFull()` needs Thunderbird 125+, and 128 is the matching ESR; `messages.query()` accepts a list of folders from 128.0.1. To switch to `manifest_version: 3`, rename `browser_action` to `action`, in both `manifest.json` and `background.js`.
 - `id`: the extension's identifier. **Never change it** after the first install: Thunderbird matches updates by this ID.
 - `update_url`: where Thunderbird checks for new versions (`updates.json` on the `main` branch). See [Automatic updates](#automatic-updates).
 
@@ -69,28 +69,29 @@ When the button is clicked, opens `search/search.html` in a new tab. Nothing to 
 
 ### `search/search.html` (Person B)
 The search page. It contains:
-- the text field `#query` (words, `"exact phrases"` in quotes);
-- the `#combine` selector (all words / any word, disabled in regex mode);
-- the mode selector `#mode` (substring, whole word, regex);
+- the text field `#query` (words, `"exact phrases"` in quotes; all of them must appear, matched as exact substrings);
 - the `#caseSensitive` checkbox;
-- the filters: `#from`, `#subject`, `#fromDate`, `#toDate`, `#hasAttachment`;
+- the `#encryptedOnly` checkbox (search only encrypted messages);
+- the `#scope` dropdown ("Accounts ▾", a `<details>`): one checkbox per account in `#accountList` and `#includeJunkTrash`;
 - the Search and `#cancel` buttons;
 - the `#progress` bar, the status paragraph `#status` and the results list `#results`.
 
-**TODO:** add the "fuzzy" option (phase 2) and the folder/account picker.
+The engine also supports whole-word and regex modes, "any word", and sender / subject / date / attachment filters; the page does not show them.
+
+**TODO:** add the "fuzzy" option (phase 2) and picking single folders.
 
 ### `search/search.css` (Person B)
 Form layout, results list, `<mark>` highlight, and a dark theme through `prefers-color-scheme`.
 
 ### `search/search.js` (Person B)
 Connects the form to the search engine.
-- On submit, calls `search()` and appends each result to the list as it arrives. A new search or the Cancel button stops the running one (`AbortController`).
-- `readFilters()` reads the filter fields. Dates are whole days in local time.
-- `renderResult()` shows the subject (🔒 for decrypted messages) and sender, date and folder, plus the snippets with `<mark>` around the matched text. Clicking a result (or pressing Enter) opens the message with `messenger.messageDisplay.open()`.
-- Progress bar and status line from `onProgress`, with live counts of encrypted messages decrypted / not decrypted. At the end, `#undecrypted` lists the encrypted messages that could not be decrypted (clickable), with the reason and what to check.
-- "Show the encrypted messages checked" / "Show errors and warnings" open the activity log on that tab.
+- On submit, calls `search()` and adds each result as it arrives. Results arrive in the order their reads finish, so `insertResult()` puts each one at its `rank`: the list stays newest first. A new search or the Cancel button stops the running one (`AbortController`).
+- `readOptions()` reads the query and the case-sensitive checkbox (mode `substring`, combine `all`); the encrypted-only checkbox becomes `filters.encryptedOnly`.
+- `initScope()` fills the Accounts dropdown from `accounts.list()` and restores the choices from `localStorage` (no extra permission); `readScope()` gives `filters.excludeAccountIds` and `filters.includeJunkTrash`.
+- `renderResult()` shows the subject (🔒 for decrypted messages) and sender, date and folders (the first 3, all of them in the tooltip), plus the snippets with `<mark>` around the matched text. Clicking a result (or pressing Enter) opens the message with `messenger.messageDisplay.open()`.
+- Progress bar and status line from `onProgress` ("Listing messages… N of M" while Thunderbird lists them, then "Searching…" with the duplicate copies skipped), with live counts of encrypted messages decrypted / not decrypted. At the end, `#undecrypted` lists the encrypted messages that could not be decrypted (clickable), with the reason and what to check.
 - `inspectSelected()` gets the messages selected in Thunderbird's mail tab (`mailTabs.getSelectedMessages()`) and passes them to `inspectMessage()`.
-- **TODO:** folder picker → `filters.folderIds`.
+- **TODO:** single folder picker → `filters.folderIds`.
 - **Security rule:** always use `textContent` or `createElement`, **never** `innerHTML` with text coming from emails.
 
 ### `search/log-panel.js` (Person B)
@@ -116,22 +117,27 @@ Decides whether and where a text matches the query.
 
 ### `lib/search.js` (Person A)
 - `search({query, mode, caseSensitive, combine, filters, signal, onProgress})` is an async generator: it yields matching messages one at a time so the UI can show them right away.
-  1. `messages.query()` with the date filters, then the pages with `continueList()` (`abortList()` if stopped early);
-  2. the sender filter on the message header;
-  3. `getFull(id, {decrypt: true})` in batches of 8 messages (see [Encrypted email](#encrypted-email) for failures), then `extractSubject()` and `extractText()`;
-  4. each term is matched in the subject and in the body; the subject filter and has-attachment filter are checked;
-  5. stops at the next batch if `signal` is aborted;
-  6. logs the start, each page listed, each encrypted message (with what was read), errors, and a summary at the end.
-- `inspectMessage(message, {query, mode, caseSensitive, combine})` runs steps 3–4 on one message, ignoring the filters, and logs everything, with a longer text preview.
+  1. `listFolders()`: the folders of every account not excluded (`accounts.list()`), without saved searches and, unless `includeJunkTrash`, without Junk and Trash and the folders inside them; archive folders (Gmail's "All Mail") last;
+  2. `messages.query()` with that folder list and the date filters, then the pages with `continueList()` (`abortList()` if stopped early). Meanwhile `countMessages()` sums `folders.getFolderInfo().totalMessageCount` (cached counters) so the progress bar knows the total;
+  3. the sender filter on the message header, and duplicates: copies with the same `headerMessageId` in the same account are read once, and the result lists all their folders;
+  4. the whole list is sorted **newest first** (Thunderbird lists folder by folder and has no sort option, so no message is read before the list is complete);
+  5. `readPool()` keeps 16 reads running: `getFull(id, {decrypt: false})`, then `{decrypt: true}` only for encrypted messages (see [Encrypted email](#encrypted-email)), then `extractSubject()` and `extractText()`. Results are yielded as reads finish, with their `rank` in the newest-first list;
+  6. the encrypted-only filter is checked (only possible after reading), then each term is matched in the subject and in the body; the subject filter and has-attachment filter are checked;
+  7. no new read starts once `signal` is aborted;
+  8. logs the start (with the folders searched), each page listed, each encrypted message (with what was read), errors, and a summary at the end (time, duplicates, second reads).
+- `inspectMessage(message, {query, mode, caseSensitive, combine})` runs steps 5–6 on one message, ignoring the filters, and logs everything, with a longer text preview.
 
 ## Contract between Person A and Person B
 The two halves talk only through `search()`. Each result has this shape (fake version for testing the UI alone):
 ```js
 export async function* search({ onProgress }) {
-  const progress = { done: 1, total: 1, listing: false, decrypted: 1, undecryptable: 0, errors: 0, notDecrypted: [] };
+  const progress = { listing: false, listed: 1, listTotal: 1, done: 1, total: 1, duplicates: 0,
+                     decrypted: 1, undecryptable: 0, errors: 0, notDecrypted: [] };
   onProgress?.(progress);
   yield {
     message: { id: 1, subject: "...", author: "a@b.com", date: new Date() }, // MessageHeader
+    folders: [{ name: "Inbox" }, { name: "All Mail" }], // every folder holding a copy (MailFolder)
+    rank: 0, // position in the newest-first list (results arrive roughly in that order)
     encrypted: true, // the message is encrypted
     decrypted: true, // ...and was decrypted, so its body was searched
     subject: [{ text: "Real ", hit: false }, { text: "subject", hit: true }], // the decrypted subject
@@ -140,7 +146,7 @@ export async function* search({ onProgress }) {
   };
 }
 ```
-`onProgress` is called after every batch, including when nothing matched. `total` grows while Thunderbird is still listing messages (`listing: true`). `notDecrypted` is `[{message, reason}]` for the encrypted messages whose body could not be searched. It is the same array in every update.
+`onProgress` is called after every message read, including when nothing matched. While Thunderbird lists (`listing: true`), `listed` grows toward `listTotal` (the folder counts, 0 until known). Then `done` grows toward `total`, the messages to read; `duplicates` copies are skipped. `notDecrypted` is `[{message, reason}]` for the encrypted messages whose body could not be searched. It is the same array in every update.
 
 ## How to try the extension
 1. In Thunderbird, open `about:debugging` (or **Tools → Developer Tools → Debug Add-ons**).

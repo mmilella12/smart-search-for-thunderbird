@@ -37,7 +37,23 @@ body { font-family: sans-serif; margin: 1rem; }
 
 #form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 #query { flex: 1 1 24rem; padding: .35rem; }
-#filters { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+
+/* Accounts dropdown: a <details> whose panel floats under its button. */
+#scope { position: relative; }
+#scope summary {
+  list-style: none; cursor: pointer; user-select: none; white-space: nowrap;
+  padding: .25rem .6rem; border: 1px solid var(--border); border-radius: .25rem;
+}
+#scope summary::after { content: " ▾"; }
+#scope[open] summary { background: var(--hover); }
+#scopePanel {
+  position: absolute; z-index: 5; top: calc(100% + .25rem); left: 0; min-width: 14rem;
+  display: flex; flex-direction: column; gap: .4rem; padding: .5rem .75rem;
+  background: var(--panel-bg); border: 1px solid var(--border); border-radius: .35rem; box-shadow: var(--shadow);
+}
+#scopePanel label { white-space: nowrap; }
+#accountList { display: flex; flex-direction: column; gap: .35rem; padding-bottom: .4rem; border-bottom: 1px solid var(--border); }
+#accountList:empty { display: none; }
 
 #progress { width: 100%; margin-top: 1rem; }
 #status { color: var(--muted); }
@@ -57,7 +73,6 @@ mark { background: var(--mark); color: var(--mark-text); }
 #undecryptedList { padding-left: 1.2rem; font-size: .9em; }
 #undecryptedList li { cursor: pointer; padding: .15rem 0; }
 #undecryptedList li:hover, #undecryptedList li:focus { background: var(--hover); outline: none; }
-#statusActions { display: flex; gap: .5rem; flex-wrap: wrap; }
 
 /* --- Log button (top right) ------------------------------------------------ */
 #logButton {

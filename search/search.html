@@ -53,41 +53,23 @@
 
   <form id="form">
     <input id="query" type="search" placeholder='Words to find in subject and body, "exact phrase" in quotes' required autofocus>
-
-    <select id="combine" title="How to combine several words">
-      <option value="all">All words</option>
-      <option value="any">Any word</option>
-    </select>
-
-    <select id="mode">
-      <option value="substring">Exact substring</option>
-      <option value="word">Whole word</option>
-      <option value="regex">Regex</option>
-      <!-- TODO: add "fuzzy" in phase 2 -->
-    </select>
-
     <label><input id="caseSensitive" type="checkbox"> Case-sensitive</label>
-
-    <fieldset id="filters">
-      <legend>Filters</legend>
-      <input id="from" type="text" placeholder="Sender">
-      <input id="subject" type="text" placeholder="Subject">
-      <label>From <input id="fromDate" type="date"></label>
-      <label>To <input id="toDate" type="date"></label>
-      <label><input id="hasAttachment" type="checkbox"> Has attachments</label>
-      <!-- TODO: folder/account picker (messenger.accounts.list()) -->
-    </fieldset>
-
+    <label title="Search only encrypted (OpenPGP / S/MIME) messages, skipping all the others">
+      <input id="encryptedOnly" type="checkbox"> Encrypted only</label>
+    <details id="scope">
+      <summary id="scopeSummary" title="Accounts and folders to search">All accounts</summary>
+      <div id="scopePanel">
+        <div id="accountList"></div>
+        <label title="Junk and Trash folders (and the folders inside Trash) are skipped unless this is checked">
+          <input id="includeJunkTrash" type="checkbox"> Include Junk and Trash</label>
+      </div>
+    </details>
     <button type="submit">Search</button>
     <button type="button" id="cancel" disabled>Cancel</button>
   </form>
 
   <progress id="progress" hidden></progress>
   <p id="status" aria-live="polite"></p>
-  <p id="statusActions" hidden>
-    <button id="showEncrypted" type="button">🔓 Show the encrypted messages checked</button>
-    <button id="showProblems" type="button">⚠️ Show errors and warnings</button>
-  </p>
   <details id="undecrypted" hidden>
     <summary></summary>
     <p class="hint">
