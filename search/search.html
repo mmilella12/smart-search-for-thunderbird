@@ -9,7 +9,12 @@
   <h1>Exact Search</h1>
 
   <form id="form">
-    <input id="query" type="text" placeholder="Text to search" required>
+    <input id="query" type="search" placeholder='Words to find in subject and body, "exact phrase" in quotes' required autofocus>
+
+    <select id="combine" title="How to combine several words">
+      <option value="all">All words</option>
+      <option value="any">Any word</option>
+    </select>
 
     <select id="mode">
       <option value="substring">Exact substring</option>
@@ -34,7 +39,8 @@
     <button type="button" id="cancel" disabled>Cancel</button>
   </form>
 
-  <p id="status"></p>
+  <progress id="progress" hidden></progress>
+  <p id="status" aria-live="polite"></p>
   <ul id="results"></ul>
 
   <script type="module" src="search.js"></script>

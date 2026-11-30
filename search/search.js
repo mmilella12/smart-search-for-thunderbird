@@ -4,52 +4,153 @@ import { search } from "../lib/search.js";
 const $ = (id) => document.getElementById(id);
 let controller = null;
 
+$("mode").addEventListener("change", syncCombine);
+syncCombine();
+
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  controller?.abort(); // a new search replaces the running one
+  const own = (controller = new AbortController());
+
   $("results").replaceChildren();
   $("status").textContent = "Searching…";
   $("cancel").disabled = false;
-  controller = new AbortController();
+  $("progress").removeAttribute("value"); // indeterminate until the first count
+  $("progress").hidden = false;
 
+  let found = 0;
+  let last = null;
   try {
     const stream = search({
       query: $("query").value,
       mode: $("mode").value,
       caseSensitive: $("caseSensitive").checked,
+      combine: $("combine").value,
       filters: readFilters(),
-      signal: controller.signal,
+      signal: own.signal,
+      onProgress: (progress) => {
+        if (own !== controller) return;
+        last = progress;
+        showProgress(progress, found);
+      },
     });
 
-    let found = 0;
     for await (const result of stream) {
+      if (own !== controller) return;
       found++;
       $("results").append(renderResult(result));
-      // TODO: show a progress bar using result.progress
+      showProgress(result.progress, found);
     }
-    $("status").textContent = `Done: ${found} messages found.`;
+    if (own !== controller) return;
+    $("status").textContent = summary(last, found, own.signal.aborted);
   } catch (error) {
-    // TODO: distinguish invalid regex / missing permissions / other errors
-    $("status").textContent = `Error: ${error.message}`;
+    if (own !== controller) return;
+    // Invalid regex and "no words" errors come with a readable message.
+    const hint = /permission/i.test(error.message) ? " (check the extension's permissions)" : "";
+    $("status").textContent = `Error: ${error.message}${hint}`;
   } finally {
-    $("cancel").disabled = true;
+    if (own === controller) {
+      $("cancel").disabled = true;
+      $("progress").hidden = true;
+    }
   }
 });
 
 $("cancel").addEventListener("click", () => controller?.abort());
 
-function readFilters() {
-  // TODO: read from, subject, fromDate, toDate, hasAttachment (and folder)
-  return {};
+function syncCombine() {
+  // A regex is a single pattern: there are no separate words to combine.
+  $("combine").disabled = $("mode").value === "regex";
 }
 
-function renderResult({ message, snippets }) {
-  const li = document.createElement("li");
+function readFilters() {
+  const filters = {};
+  const from = $("from").value.trim();
+  const subject = $("subject").value.trim();
+  if (from) filters.from = from;
+  if (subject) filters.subject = subject;
+  // <input type="date"> gives "YYYY-MM-DD"; read it as local time, whole day included.
+  if ($("fromDate").value) filters.fromDate = new Date(`${$("fromDate").value}T00:00:00`);
+  if ($("toDate").value) filters.toDate = new Date(`${$("toDate").value}T23:59:59.999`);
+  if ($("hasAttachment").checked) filters.hasAttachment = true;
+  // TODO: folderIds from a folder/account picker (messenger.accounts.list())
+  return filters;
+}
+
+function showProgress(progress, found) {
+  if (!progress) return;
+  const bar = $("progress");
+  if (progress.total > 0) {
+    bar.max = progress.total;
+    bar.value = progress.done;
+  }
+  const total = `${progress.total}${progress.listing ? "+" : ""}`;
+  $("status").textContent = `Searching… ${progress.done} of ${total} messages checked, ${found} found.`;
+}
+
+function summary(progress, found, cancelled) {
+  const parts = [`${cancelled ? "Cancelled" : "Done"}: ${found} messages found`];
+  if (progress) {
+    parts[0] += ` in ${progress.done} checked`;
+    if (progress.decrypted) parts.push(`${progress.decrypted} encrypted messages decrypted and searched`);
+    if (progress.undecryptable) {
+      parts.push(`${progress.undecryptable} encrypted messages could not be decrypted (missing key?) and were not searched`);
+    }
+    if (progress.inlinePgp) parts.push(`${progress.inlinePgp} use inline PGP, whose body cannot be searched`);
+    if (progress.errors) parts.push(`${progress.errors} could not be read (see the console)`);
+  }
+  return parts.join(". ") + ".";
+}
+
+function renderResult({ message, subject, snippets, encrypted }) {
   // Always use textContent / DOM nodes, NEVER innerHTML with email text.
-  li.textContent = message.subject;
-  // TODO: show sender and date
-  // TODO: show snippets with <mark> around snippet.hit
-  li.addEventListener("click", () => {
-    messenger.messageDisplay.open({ messageId: message.id });
+  const li = document.createElement("li");
+  li.tabIndex = 0;
+
+  const title = document.createElement("div");
+  title.className = "subject";
+  if (encrypted) {
+    const lock = document.createElement("span");
+    lock.className = "lock";
+    lock.textContent = "🔒";
+    lock.title = "Encrypted message";
+    title.append(lock);
+  }
+  appendSegments(title, subject.length ? subject : [{ text: "(no subject)", hit: false }]);
+
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  meta.textContent = [message.author, formatDate(message.date), message.folder?.name].filter(Boolean).join(" · ");
+
+  li.append(title, meta);
+  for (const snippet of snippets) {
+    const p = document.createElement("div");
+    p.className = "snippet";
+    appendSegments(p, snippet);
+    li.append(p);
+  }
+
+  const open = () => messenger.messageDisplay.open({ messageId: message.id });
+  li.addEventListener("click", open);
+  li.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") open();
   });
   return li;
+}
+
+function appendSegments(parent, segments) {
+  for (const { text, hit } of segments) {
+    if (hit) {
+      const mark = document.createElement("mark");
+      mark.textContent = text;
+      parent.append(mark);
+    } else {
+      parent.append(text);
+    }
+  }
+}
+
+function formatDate(date) {
+  if (!date) return "";
+  return new Date(date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }

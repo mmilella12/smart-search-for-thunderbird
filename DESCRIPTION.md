@@ -3,8 +3,16 @@
 A minimal skeleton of a Thunderbird extension that searches text directly inside email bodies. The places still to be written are marked `// TODO:` in the code (`<!-- TODO -->` in HTML, `/* TODO */` in CSS).
 
 ## Current state
-- **Already works:** the toolbar button opens the search page. The form submits, the Cancel button turns on and off, and the status message updates.
-- **Not working yet:** the search finds nothing, because `search()` is empty and yields no results.
+- **Works:** one or more words (or `"exact phrases"` in quotes) are searched in the **subject and body** of every message, including **encrypted (OpenPGP / S/MIME) messages**. By default all words must appear, each in the subject or the body; "Any word" accepts messages with at least one. Results show subject, sender, date, folder and highlighted snippets, with a progress bar and Cancel.
+- **Not done yet:** folder/account picker (all folders are searched), fuzzy search.
+
+## Encrypted email
+Thunderbird's built-in search (`messages.query()` with `body`, `subject` or `fullText`) reads its database, which never contains the content of encrypted messages. So the extension does not use it for text: it loads every candidate message with `messages.getFull(id, {decrypt: true})` (Thunderbird 125+), which returns the **decrypted** MIME tree, and matches the text itself.
+- **Subject:** encrypting clients hide the real subject. Thunderbird sends `...` as the visible subject and puts the real one in "protected headers" inside the encrypted part. `extractSubject()` takes the subject from there, so encrypted subjects are searched and shown correctly.
+- **Filters:** for the same reason, the Subject and Has-attachments filters are checked after decryption (attachments via `messages.listAttachments()`, which sees inside encrypted messages). Only the dates are passed to `messages.query()`, because the Date header is never encrypted.
+- **Keys:** decryption uses the keys/certificates configured in Thunderbird. If Thunderbird cannot decrypt a message (no key), `getFull()` returns no body and reports `decryptionStatus: "fail"`. The final status line counts these messages so they are not silently missed.
+- **Inline PGP** (a `-----BEGIN PGP MESSAGE-----` block in a plain-text body instead of PGP/MIME) is not decrypted by `getFull()`. These messages are counted in the status line too.
+- **Speed:** with no index, every message is read (and decrypted) at search time. Large mailboxes take a while. The date filters and, later, the folder picker reduce the work.
 
 ## Layout
 ```
@@ -34,7 +42,7 @@ Tells Thunderbird what the extension is.
 - `permissions`: `messagesRead` to read messages, `accountsRead` to read accounts and folders.
 - `browser_action`: the toolbar button.
 - `background`: the always-running script (`background.js`).
-- `strict_min_version: 115.0`: minimum Thunderbird version. **To check** with `thunderbird --version`. On Thunderbird 128 or later you can switch to `manifest_version: 3` and rename `browser_action` to `action`, in both `manifest.json` and `background.js`.
+- `strict_min_version: 128.0`: minimum Thunderbird version. Decrypting in `messages.getFull()` needs Thunderbird 125+, and 128 is the matching ESR. To switch to `manifest_version: 3`, rename `browser_action` to `action`, in both `manifest.json` and `background.js`.
 - `id`: the extension's identifier. **Never change it** after the first install: Thunderbird matches updates by this ID.
 - `update_url`: where Thunderbird checks for new versions (`updates.json` on the `main` branch). See [Automatic updates](#automatic-updates).
 
@@ -43,62 +51,65 @@ When the button is clicked, opens `search/search.html` in a new tab. Nothing to 
 
 ### `search/search.html` (Person B)
 The search page. It contains:
-- the text field `#query`;
+- the text field `#query` (words, `"exact phrases"` in quotes);
+- the `#combine` selector (all words / any word, disabled in regex mode);
 - the mode selector `#mode` (substring, whole word, regex);
 - the `#caseSensitive` checkbox;
 - the filters: `#from`, `#subject`, `#fromDate`, `#toDate`, `#hasAttachment`;
 - the Search and `#cancel` buttons;
-- the status paragraph `#status` and the results list `#results`.
+- the `#progress` bar, the status paragraph `#status` and the results list `#results`.
 
 **TODO:** add the "fuzzy" option (phase 2) and the folder/account picker.
 
 ### `search/search.css` (Person B)
-Minimal styling: the results list and a yellow `<mark>` to highlight matched text.
-**TODO:** form layout, colors, dark theme.
+Form layout, results list, `<mark>` highlight, and a dark theme through `prefers-color-scheme`.
 
 ### `search/search.js` (Person B)
 Connects the form to the search engine.
-- **Done:** on submit, calls `search()` and appends each result to the list as it arrives. Handles the Cancel button with an `AbortController`. Clicking a result opens the message with `messenger.messageDisplay.open()`.
-- **TODO in `readFilters()`:** read the filter fields and return `{from, subject, fromDate, toDate, hasAttachment, folderIds}`.
-- **TODO in `renderResult()`:** show sender, date, and snippets with `<mark>` around the matched text.
-- **TODO:** progress bar using `result.progress`.
-- **TODO:** different error messages for invalid regex, missing permissions, and other errors.
+- On submit, calls `search()` and appends each result to the list as it arrives. A new search or the Cancel button stops the running one (`AbortController`).
+- `readFilters()` reads the filter fields. Dates are whole days in local time.
+- `renderResult()` shows the subject (🔒 for decrypted messages) and sender, date and folder, plus the snippets with `<mark>` around the matched text. Clicking a result (or pressing Enter) opens the message with `messenger.messageDisplay.open()`.
+- Progress bar and status line from `onProgress`. The final line also reports encrypted messages that were decrypted, could not be decrypted, or use inline PGP.
+- **TODO:** folder picker → `filters.folderIds`.
 - **Security rule:** always use `textContent` or `createElement`, **never** `innerHTML` with text coming from emails.
 
 ### `lib/matchers.js` (Person A)
 Decides whether and where a text matches the query.
-- `buildMatcher({query, mode, caseSensitive})` returns an object with `find(text)`, which returns the list of matches `[{start, end}]`.
-  - **TODO:** exact substring, whole word (with Unicode boundaries, so "car" does not match "cart" and accented letters work), regex.
-  - If the regex is invalid, it must throw an `Error` with a readable message.
-- `makeSnippet(text, match, radius)` returns `{before, hit, after}`, the text around the match.
-  - **TODO:** compute the three pieces and replace line breaks with spaces.
+- `parseTerms(query)` splits the query into words, keeping `"quoted phrases"` together.
+- `buildTermMatchers({query, mode, caseSensitive})` returns one matcher per term (one single matcher for the whole query in regex mode).
+- `buildMatcher({query, mode, caseSensitive})` returns an object with `find(text, limit)`, which returns the matches `[{start, end}]`.
+  - Substring and whole word treat the query literally. A space matches any whitespace, so a phrase wrapped onto the next line is still found. Whole word uses Unicode boundaries: "car" does not match "cart", and accented letters count as letters.
+  - An invalid regex throws an `Error` with a readable message.
+- `makeSnippets(text, matches, {radius, max})` returns the snippets: matches that are close together share one snippet, and each search term gets at least one snippet when possible. Each snippet is a list of segments `[{text, hit}]`, with line breaks replaced by spaces.
 
 ### `lib/body.js` (Person A)
-- `extractText(fullMessage)` takes the result of `messenger.messages.getFull()` and returns the body text.
-  - **TODO:** walk all nested `parts`, prefer `text/plain`, and if it is missing use `text/html` with tags stripped.
+- `extractText(fullMessage)` takes the result of `messenger.messages.getFull()` and returns the body text. It walks all nested `parts` and skips attachments. In `multipart/alternative` it prefers `text/plain` and otherwise converts `text/html` to text (`messengerUtilities.convertToPlainText()` when available, otherwise a `DOMParser` fallback).
+- `extractSubject(fullMessage, headerSubject)` returns the real subject, including the protected subject of encrypted messages (see [Encrypted email](#encrypted-email)).
 
 ### `lib/search.js` (Person A)
-- `search({query, mode, caseSensitive, filters, signal})` is an async generator: it yields results one at a time so the UI can show them right away.
-- Each result has the shape `{message, snippets: [{before, hit, after}], progress: {done, total}}`.
-- **TODO (steps in the code):**
-  1. `messenger.messages.query()` with the lightweight filters;
-  2. go through the pages with `continueList()`;
-  3. `getFull()` in batches of 5-10 messages, then `extractText()`;
-  4. `matcher.find()` and `makeSnippet()` for each match, with a cap on snippets per message;
-  5. stop if `signal.aborted`;
-  6. `yield` the result.
+- `search({query, mode, caseSensitive, combine, filters, signal, onProgress})` is an async generator: it yields matching messages one at a time so the UI can show them right away.
+  1. `messages.query()` with the date filters, then the pages with `continueList()` (`abortList()` if stopped early);
+  2. the sender filter on the message header;
+  3. `getFull(id, {decrypt: true})` in batches of 8 messages, then `extractSubject()` and `extractText()`;
+  4. each term is matched in the subject and in the body; the subject filter and has-attachment filter are checked;
+  5. stops at the next batch if `signal` is aborted.
 
 ## Contract between Person A and Person B
-The two halves talk only through `search()`. Until Person A is done, Person B can temporarily replace `search()` with a fake version that yields fixed data:
+The two halves talk only through `search()`. Each result has this shape (fake version for testing the UI alone):
 ```js
-export async function* search() {
+export async function* search({ onProgress }) {
+  const progress = { done: 1, total: 1, listing: false, decrypted: 1, undecryptable: 0, inlinePgp: 0, errors: 0 };
+  onProgress?.(progress);
   yield {
-    message: { id: 1, subject: "Test", author: "a@b.com", date: new Date() },
-    snippets: [{ before: "text before ", hit: "word", after: " text after" }],
-    progress: { done: 1, total: 1 },
+    message: { id: 1, subject: "...", author: "a@b.com", date: new Date() }, // MessageHeader
+    encrypted: true, // the message was decrypted to search it
+    subject: [{ text: "Real ", hit: false }, { text: "subject", hit: true }], // the decrypted subject
+    snippets: [[{ text: "…text before ", hit: false }, { text: "word", hit: true }, { text: " text after…", hit: false }]],
+    progress,
   };
 }
 ```
+`onProgress` is called after every batch, including when nothing matched. `total` grows while Thunderbird is still listing messages (`listing: true`).
 
 ## How to try the extension
 1. In Thunderbird, open `about:debugging` (or **Tools → Developer Tools → Debug Add-ons**).
