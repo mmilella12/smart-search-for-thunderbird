@@ -41,6 +41,21 @@
 
   <progress id="progress" hidden></progress>
   <p id="status" aria-live="polite"></p>
+  <details id="undecrypted" hidden>
+    <summary></summary>
+    <p class="hint">
+      Thunderbird decrypts during a search only with keys it can use without asking you anything.
+      Check:
+    </p>
+    <ul class="hint">
+      <li>Can you read these messages when you open them in Thunderbird? If not, the secret key
+        (OpenPGP Key Manager) or certificate (Certificate Manager) is not in Thunderbird.
+        Keys that exist only in GnuPG (<code>~/.gnupg</code>) are not used.</li>
+      <li>If you use a Primary Password: open one encrypted message in Thunderbird, enter the
+        password, then search again.</li>
+    </ul>
+    <ul id="undecryptedList"></ul>
+  </details>
   <ul id="results"></ul>
 
   <script type="module" src="search.js"></script>

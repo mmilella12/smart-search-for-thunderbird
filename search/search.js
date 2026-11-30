@@ -13,6 +13,8 @@ $("form").addEventListener("submit", async (event) => {
   const own = (controller = new AbortController());
 
   $("results").replaceChildren();
+  $("undecrypted").hidden = true;
+  $("undecryptedList").replaceChildren();
   $("status").textContent = "Searching…";
   $("cancel").disabled = false;
   $("progress").removeAttribute("value"); // indeterminate until the first count
@@ -43,6 +45,7 @@ $("form").addEventListener("submit", async (event) => {
     }
     if (own !== controller) return;
     $("status").textContent = summary(last, found, own.signal.aborted);
+    showUndecrypted(last?.notDecrypted ?? []);
   } catch (error) {
     if (own !== controller) return;
     // Invalid regex and "no words" errors come with a readable message.
@@ -85,24 +88,40 @@ function showProgress(progress, found) {
     bar.value = progress.done;
   }
   const total = `${progress.total}${progress.listing ? "+" : ""}`;
-  $("status").textContent = `Searching… ${progress.done} of ${total} messages checked, ${found} found.`;
+  $("status").textContent = `Searching… ${progress.done} of ${total} messages checked, ${found} found.${cryptoCounts(progress)}`;
+}
+
+function cryptoCounts(progress) {
+  let text = "";
+  if (progress.decrypted) text += ` ${progress.decrypted} encrypted messages decrypted and searched.`;
+  if (progress.undecryptable) text += ` ${progress.undecryptable} encrypted messages could not be decrypted.`;
+  return text;
 }
 
 function summary(progress, found, cancelled) {
-  const parts = [`${cancelled ? "Cancelled" : "Done"}: ${found} messages found`];
-  if (progress) {
-    parts[0] += ` in ${progress.done} checked`;
-    if (progress.decrypted) parts.push(`${progress.decrypted} encrypted messages decrypted and searched`);
-    if (progress.undecryptable) {
-      parts.push(`${progress.undecryptable} encrypted messages could not be decrypted (missing key?) and were not searched`);
-    }
-    if (progress.inlinePgp) parts.push(`${progress.inlinePgp} use inline PGP, whose body cannot be searched`);
-    if (progress.errors) parts.push(`${progress.errors} could not be read (see the console)`);
-  }
-  return parts.join(". ") + ".";
+  let text = `${cancelled ? "Cancelled" : "Done"}: ${found} messages found`;
+  if (!progress) return `${text}.`;
+  text += ` in ${progress.done} checked.${cryptoCounts(progress)}`;
+  if (progress.errors) text += ` ${progress.errors} could not be read (see the console).`;
+  return text;
 }
 
-function renderResult({ message, subject, snippets, encrypted }) {
+function showUndecrypted(items) {
+  if (items.length === 0) return;
+  $("undecrypted").querySelector("summary").textContent =
+    `${items.length} encrypted messages could not be decrypted, so their body was not searched`;
+  for (const { message, reason } of items) {
+    const li = document.createElement("li");
+    li.tabIndex = 0;
+    const meta = [message.author, formatDate(message.date), message.folder?.name].filter(Boolean).join(" · ");
+    li.textContent = `${message.subject || "(no subject)"} — ${meta} — ${reason}`;
+    addOpenHandlers(li, message);
+    $("undecryptedList").append(li);
+  }
+  $("undecrypted").hidden = false;
+}
+
+function renderResult({ message, subject, snippets, encrypted, decrypted }) {
   // Always use textContent / DOM nodes, NEVER innerHTML with email text.
   const li = document.createElement("li");
   li.tabIndex = 0;
@@ -112,8 +131,8 @@ function renderResult({ message, subject, snippets, encrypted }) {
   if (encrypted) {
     const lock = document.createElement("span");
     lock.className = "lock";
-    lock.textContent = "🔒";
-    lock.title = "Encrypted message";
+    lock.textContent = decrypted ? "🔒" : "⚠️";
+    lock.title = decrypted ? "Encrypted message" : "Encrypted message that could not be decrypted: matched on the subject only";
     title.append(lock);
   }
   appendSegments(title, subject.length ? subject : [{ text: "(no subject)", hit: false }]);
@@ -129,13 +148,16 @@ function renderResult({ message, subject, snippets, encrypted }) {
     appendSegments(p, snippet);
     li.append(p);
   }
+  addOpenHandlers(li, message);
+  return li;
+}
 
+function addOpenHandlers(element, message) {
   const open = () => messenger.messageDisplay.open({ messageId: message.id });
-  li.addEventListener("click", open);
-  li.addEventListener("keydown", (event) => {
+  element.addEventListener("click", open);
+  element.addEventListener("keydown", (event) => {
     if (event.key === "Enter") open();
   });
-  return li;
 }
 
 function appendSegments(parent, segments) {

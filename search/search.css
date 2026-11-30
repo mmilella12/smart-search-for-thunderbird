@@ -34,3 +34,10 @@ body { font-family: sans-serif; margin: 1rem; }
 .meta { color: var(--muted); font-size: .85em; margin: .15rem 0 .3rem; }
 .snippet { font-size: .9em; margin-top: .2rem; overflow-wrap: anywhere; }
 mark { background: var(--mark); color: var(--mark-text); }
+
+#undecrypted { margin-bottom: 1rem; border: 1px solid var(--border); padding: .5rem; }
+#undecrypted summary { cursor: pointer; font-weight: bold; }
+#undecrypted .hint { color: var(--muted); font-size: .9em; }
+#undecryptedList { padding-left: 1.2rem; font-size: .9em; }
+#undecryptedList li { cursor: pointer; padding: .15rem 0; }
+#undecryptedList li:hover, #undecryptedList li:focus { background: var(--hover); outline: none; }
