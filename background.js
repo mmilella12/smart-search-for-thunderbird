@@ -1,4 +1,4 @@
-// Apre la pagina di ricerca in una nuova tab quando si clicca il pulsante.
+// Opens the search page in a new tab when the toolbar button is clicked.
 messenger.browserAction.onClicked.addListener(() => {
   messenger.tabs.create({ url: messenger.runtime.getURL("search/search.html") });
 });

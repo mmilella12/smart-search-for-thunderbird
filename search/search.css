@@ -3,4 +3,4 @@ body { font-family: sans-serif; margin: 1rem; }
 #results li { padding: .5rem; border-bottom: 1px solid #ccc; cursor: pointer; }
 mark { background: #ffe066; }
 
-/* TODO: grafica (layout del form, colori, tema scuro) */
+/* TODO: styling (form layout, colors, dark theme) */

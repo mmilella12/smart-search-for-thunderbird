@@ -1,4 +1,4 @@
-// Interfaccia della pagina di ricerca. Responsabile: Persona B.
+// Search page UI. Owner: Person B.
 import { search } from "../lib/search.js";
 
 const $ = (id) => document.getElementById(id);
@@ -7,7 +7,7 @@ let controller = null;
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   $("results").replaceChildren();
-  $("status").textContent = "Ricerca in corso…";
+  $("status").textContent = "Searching…";
   $("cancel").disabled = false;
   controller = new AbortController();
 
@@ -24,12 +24,12 @@ $("form").addEventListener("submit", async (event) => {
     for await (const result of stream) {
       found++;
       $("results").append(renderResult(result));
-      // TODO: mostrare la barra di avanzamento con result.progress
+      // TODO: show a progress bar using result.progress
     }
-    $("status").textContent = `Finito: ${found} messaggi trovati.`;
+    $("status").textContent = `Done: ${found} messages found.`;
   } catch (error) {
-    // TODO: distinguere regex non valida / permessi / altri errori
-    $("status").textContent = `Errore: ${error.message}`;
+    // TODO: distinguish invalid regex / missing permissions / other errors
+    $("status").textContent = `Error: ${error.message}`;
   } finally {
     $("cancel").disabled = true;
   }
@@ -38,16 +38,16 @@ $("form").addEventListener("submit", async (event) => {
 $("cancel").addEventListener("click", () => controller?.abort());
 
 function readFilters() {
-  // TODO: leggere from, subject, fromDate, toDate, hasAttachment (e cartella)
+  // TODO: read from, subject, fromDate, toDate, hasAttachment (and folder)
   return {};
 }
 
 function renderResult({ message, snippets }) {
   const li = document.createElement("li");
-  // Usare sempre textContent / nodi DOM, MAI innerHTML con testo delle email.
+  // Always use textContent / DOM nodes, NEVER innerHTML with email text.
   li.textContent = message.subject;
-  // TODO: mostrare mittente e data
-  // TODO: mostrare gli snippet con <mark> attorno a snippet.hit
+  // TODO: show sender and date
+  // TODO: show snippets with <mark> around snippet.hit
   li.addEventListener("click", () => {
     messenger.messageDisplay.open({ messageId: message.id });
   });

@@ -1,11 +1,11 @@
 {
   "manifest_version": 2,
-  "name": "Ricerca Esatta",
+  "name": "Exact Search",
   "version": "0.1.0",
-  "description": "Ricerca esatta nel corpo delle email (scheletro).",
+  "description": "Exact search inside email bodies (skeleton).",
   "browser_specific_settings": {
     "gecko": {
-      "id": "ricerca-esatta@example.com",
+      "id": "exact-search@example.com",
       "strict_min_version": "115.0"
     }
   },
@@ -14,6 +14,6 @@
     "scripts": ["background.js"]
   },
   "browser_action": {
-    "default_title": "Ricerca Esatta"
+    "default_title": "Exact Search"
   }
 }

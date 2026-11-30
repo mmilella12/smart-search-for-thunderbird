@@ -1,37 +1,37 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Ricerca Esatta</title>
+  <title>Exact Search</title>
   <link rel="stylesheet" href="search.css">
 </head>
 <body>
-  <h1>Ricerca Esatta</h1>
+  <h1>Exact Search</h1>
 
   <form id="form">
-    <input id="query" type="text" placeholder="Testo da cercare" required>
+    <input id="query" type="text" placeholder="Text to search" required>
 
     <select id="mode">
-      <option value="substring">Sottostringa esatta</option>
-      <option value="word">Parola intera</option>
+      <option value="substring">Exact substring</option>
+      <option value="word">Whole word</option>
       <option value="regex">Regex</option>
-      <!-- TODO: aggiungere "fuzzy" nella fase 2 -->
+      <!-- TODO: add "fuzzy" in phase 2 -->
     </select>
 
-    <label><input id="caseSensitive" type="checkbox"> Maiuscole/minuscole</label>
+    <label><input id="caseSensitive" type="checkbox"> Case-sensitive</label>
 
     <fieldset id="filters">
-      <legend>Filtri</legend>
-      <input id="from" type="text" placeholder="Mittente">
-      <input id="subject" type="text" placeholder="Oggetto">
-      <label>Dal <input id="fromDate" type="date"></label>
-      <label>Al <input id="toDate" type="date"></label>
-      <label><input id="hasAttachment" type="checkbox"> Con allegati</label>
-      <!-- TODO: selettore cartella/account (messenger.accounts.list()) -->
+      <legend>Filters</legend>
+      <input id="from" type="text" placeholder="Sender">
+      <input id="subject" type="text" placeholder="Subject">
+      <label>From <input id="fromDate" type="date"></label>
+      <label>To <input id="toDate" type="date"></label>
+      <label><input id="hasAttachment" type="checkbox"> Has attachments</label>
+      <!-- TODO: folder/account picker (messenger.accounts.list()) -->
     </fieldset>
 
-    <button type="submit">Cerca</button>
-    <button type="button" id="cancel" disabled>Annulla</button>
+    <button type="submit">Search</button>
+    <button type="button" id="cancel" disabled>Cancel</button>
   </form>
 
   <p id="status"></p>
