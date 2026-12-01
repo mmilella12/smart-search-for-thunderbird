@@ -6,7 +6,9 @@ import { initLogPanel } from "./log-panel.js";
 const $ = (id) => document.getElementById(id);
 const MAX_INSPECTED = 20;
 const MAX_FOLDER_NAMES = 3; // in the meta line of a result; the tooltip has all of them
-const SCOPE_KEY = "exactSearch.scope"; // localStorage: accounts excluded, Junk and Trash
+// localStorage: accounts excluded, Junk and Trash. The key keeps the add-on's
+// old name ("Exact Search") so that saved choices survive the rename.
+const SCOPE_KEY = "exactSearch.scope";
 let controller = null;
 
 initLogPanel({ onInspect: inspectSelected });

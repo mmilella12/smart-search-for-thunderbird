@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
-PACKAGE_NAME = "exact-search"
+PACKAGE_NAME = "smart-search"
 # Files and folders that go inside the .xpi (paths relative to the repo root).
 CONTENTS = ["manifest.json", "background.js", "lib", "search"]
 

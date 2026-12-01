@@ -1,4 +1,4 @@
-# Exact Search: skeleton description
+# Smart Search: skeleton description
 
 A minimal skeleton of a Thunderbird extension that searches text directly inside email bodies. The places still to be written are marked `// TODO:` in the code (`<!-- TODO -->` in HTML, `/* TODO */` in CSS).
 
@@ -7,7 +7,9 @@ A minimal skeleton of a Thunderbird extension that searches text directly inside
 - **Not done yet:** picking single folders, fuzzy search.
 
 ## Encrypted email
-Thunderbird's built-in search (`messages.query()` with `body`, `subject` or `fullText`) reads its database, which never contains the content of encrypted messages. So the extension does not use it for text: it loads every candidate message with `messages.getFull()` and matches the text itself. The first read is `{decrypt: false}`, which skips decoding the attachments. Only if the message is encrypted (`decryptionStatus: "skipped"`, or an encrypted MIME part / PGP block that Thunderbird's own check missed) is it read again with `{decrypt: true}` (Thunderbird 125+), which returns the **decrypted** MIME tree. Both reads load the whole raw message, so the saving is the decoded attachments only; the summary in the log gives the time of the search and the number of second reads, for comparing.
+Thunderbird's built-in search for add-ons (`messages.query()` with `body` or `fullText`) has no index either: for every candidate message it downloads and parses the whole message and decrypts it, with the same no-prompt decryptor as `getFull()` (checked in the source of Thunderbird 128 ESR and of the current version). So reading every message is the cost of any body search, not something this extension adds. It gives what `messages.query()` lacks: exact modes (substring, whole word, regex), highlighted snippets, results newest first (`messages.query()` lists folder by folder), and the real subject of encrypted mail (`messages.query()` matches `subject` against its database, where an encrypted message's subject is `...` until it has been opened in Thunderbird). Later it will also allow an index (see [TODO.md](TODO.md)).
+
+So the extension loads every candidate message with `messages.getFull()` and matches the text itself. The first read is `{decrypt: false}`, which skips decoding the attachments. Only if the message is encrypted (`decryptionStatus: "skipped"`, or an encrypted MIME part / PGP block that Thunderbird's own check missed) is it read again with `{decrypt: true}` (Thunderbird 125+), which returns the **decrypted** MIME tree. Both reads load the whole raw message, so the saving is the decoded attachments only; the summary in the log gives the time of the search and the number of second reads, for comparing.
 - **Subject:** encrypting clients hide the real subject. Thunderbird sends `...` as the visible subject and puts the real one in "protected headers" inside the encrypted part. `extractSubject()` takes the subject from there, so encrypted subjects are searched and shown correctly.
 - **Filters:** for the same reason, the Subject and Has-attachments filters are checked after decryption (attachments via `messages.listAttachments()`, which sees inside encrypted messages). Only the dates are passed to `messages.query()`, because the Date header is never encrypted.
 - **What Thunderbird decrypts:** PGP/MIME, inline PGP (`-----BEGIN PGP MESSAGE-----` in the text) and S/MIME. It uses only keys and certificates that are in Thunderbird itself (OpenPGP Key Manager, Certificate Manager). Keys that exist only in GnuPG (`~/.gnupg`) are not used. Decryption for extensions never asks the user anything (`MimeTreeDecrypter({disablePrompts: true})` in Thunderbird's `ExtensionMessages.sys.mjs`).
@@ -26,9 +28,17 @@ The round button in the top right corner of the search page opens the **activity
   - for each search word, how many hits in subject and body, and the outcome (`MATCH in body`, `no match (not found: "x")`, excluded by a filter);
   - under *Details*: the decryption status, Thunderbird's error, and the **MIME structure** returned by `getFull()`, with the parts that were searched marked.
 - **Inspect selected message:** select one or more messages in Thunderbird's message list, then click it. The same reading, decryption and matching as the search runs on them, with the words currently typed. Use it on a message the search should have found.
-- **Copy** copies the entries shown, without the text previews, which contain email content. If clipboard access is refused, it saves `exact-search-log.txt` instead.
+- **Copy** copies the entries shown, without the text previews, which contain email content. If clipboard access is refused, it saves `smart-search-log.txt` instead.
 - Warnings also report a message whose subject is `...` but which Thunderbird did not see as encrypted, and messages whose body is not downloaded (headers only).
 - **Speed:** with no index, every message is read (and decrypted) at search time. Large mailboxes take a while. What reduces the work: duplicate copies (Gmail labels) are read once, Junk and Trash are skipped, accounts can be excluded, encrypted messages are the only ones read twice, and 16 reads run at the same time so a slow one (IMAP download, big decryption) does not hold up the others. "Encrypted only" does not make it faster: Thunderbird's database does not record which messages are encrypted, so every message is still read and the others are discarded afterwards.
+
+### Timing in the log
+Every search ends with a **Timing** entry, for comparing searches, mailboxes and settings (the numbers are in its *Details*, ready to copy):
+- **listing**: seconds until the list of messages to read is complete (folders, Thunderbird's pages, sorting), and the number of pages. Pages hold up to 1000 messages (`messagesPerPage`): Thunderbird pauses 25 ms after each page, and its default of 100 messages per page made that 25 s per 100k messages;
+- **reading**: seconds spent reading and matching, and **messages/s**, with the number of reads in flight;
+- **per message**: average and 95th percentile of the `getFull()` time (both reads for encrypted mail), of the text extraction (HTML to text included), and of the length of the extracted text (subject + body). With several reads in flight, one read's time includes waiting for the others: compare messages/s, not read times.
+
+The add-on page runs in its own process, but Thunderbird downloads, parses and decrypts the messages for `getFull()` on its main thread, the one that also draws its window. So many reads in flight can make Thunderbird stutter without making the search faster.
 
 ## Layout
 ```
@@ -118,13 +128,13 @@ Decides whether and where a text matches the query.
 ### `lib/search.js` (Person A)
 - `search({query, mode, caseSensitive, combine, filters, signal, onProgress})` is an async generator: it yields matching messages one at a time so the UI can show them right away.
   1. `listFolders()`: the folders of every account not excluded (`accounts.list()`), without saved searches and, unless `includeJunkTrash`, without Junk and Trash and the folders inside them; archive folders (Gmail's "All Mail") last;
-  2. `messages.query()` with that folder list and the date filters, then the pages with `continueList()` (`abortList()` if stopped early). Meanwhile `countMessages()` sums `folders.getFolderInfo().totalMessageCount` (cached counters) so the progress bar knows the total;
+  2. `messages.query()` with that folder list, the date filters and pages of 1000 messages (`messagesPerPage`), then the pages with `continueList()` (`abortList()` if stopped early). Meanwhile `countMessages()` sums `folders.getFolderInfo().totalMessageCount` (cached counters) so the progress bar knows the total;
   3. the sender filter on the message header, and duplicates: copies with the same `headerMessageId` in the same account are read once, and the result lists all their folders;
   4. the whole list is sorted **newest first** (Thunderbird lists folder by folder and has no sort option, so no message is read before the list is complete);
   5. `readPool()` keeps 16 reads running: `getFull(id, {decrypt: false})`, then `{decrypt: true}` only for encrypted messages (see [Encrypted email](#encrypted-email)), then `extractSubject()` and `extractText()`. Results are yielded as reads finish, with their `rank` in the newest-first list;
   6. the encrypted-only filter is checked (only possible after reading), then each term is matched in the subject and in the body; the subject filter and has-attachment filter are checked;
   7. no new read starts once `signal` is aborted;
-  8. logs the start (with the folders searched), each page listed, each encrypted message (with what was read), errors, and a summary at the end (time, duplicates, second reads).
+  8. logs the start (with the folders searched), each page listed, each encrypted message (with what was read), errors, and two entries at the end: a summary (time, duplicates, second reads) and the [timing](#timing-in-the-log) of each phase.
 - `inspectMessage(message, {query, mode, caseSensitive, combine})` runs steps 5–6 on one message, ignoring the filters, and logs everything, with a longer text preview.
 
 ## Contract between Person A and Person B
@@ -151,7 +161,7 @@ export async function* search({ onProgress }) {
 ## How to try the extension
 1. In Thunderbird, open `about:debugging` (or **Tools → Developer Tools → Debug Add-ons**).
 2. Click **Load Temporary Add-on…** and pick `manifest.json`.
-3. The "Exact Search" button appears in the toolbar. Clicking it opens the search page.
+3. The "Smart Search" button appears in the toolbar. Clicking it opens the search page.
 4. After each code change, press **Reload** on the same page.
 5. To see errors, use **Inspect** on the debugging page.
 
@@ -172,7 +182,7 @@ The release is **manual**: pushing to `main` never publishes anything.
 Do not edit `version` in `manifest.json` by hand: the workflow does it. The `release.yml` workflow:
 1. runs `scripts/bump_version.py` and **stops with an error** if the version is not valid, not higher than the one in `manifest.json`, or already released;
 2. writes the new version to `manifest.json` and commits it to `main` ("Release v<version>");
-3. runs `scripts/build.py` to build `exact-search-<version>.xpi` and `updates.json`;
+3. runs `scripts/build.py` to build `smart-search-<version>.xpi` and `updates.json`;
 4. creates the GitHub Release `v<version>` with the `.xpi` attached;
 5. commits the new `updates.json` to `main`. This happens last, so Thunderbird never sees a version whose `.xpi` is not online yet.
 
@@ -190,7 +200,5 @@ Valid versions are 1 to 4 numbers separated by dots, without leading zeros (`0.2
 - The repository must stay **public**, otherwise Thunderbird cannot download `updates.json` and the `.xpi`.
 - To build locally: `python3 scripts/build.py --repo mmilella12/thunderbird-smart-search` (output in `dist/`, ignored by git).
 
-## Next phases (after the MVP)
-- **Phase 2:** fuzzy search and relevance ranking.
-- **Phase 3:** Gmail-like syntax (`from:`, `subject:`, `has:attachment`, `after:`, `"exact phrase"`), with a parser that produces the same `{query, mode, filters}` object.
-- **Phase 4:** local index (IndexedDB, or SQLite/FTS5 via Native Messaging with a Python backend) for faster searches.
+## Next phases
+See the roadmap in [TODO.md](TODO.md).

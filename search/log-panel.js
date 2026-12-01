@@ -288,10 +288,10 @@ async function copyShown() {
     // No clipboard access: save as a file instead.
     const a = el("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-    a.download = "exact-search-log.txt";
+    a.download = "smart-search-log.txt";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    $("logNote").textContent = "Could not copy: the log was saved as exact-search-log.txt instead.";
+    $("logNote").textContent = "Could not copy: the log was saved as smart-search-log.txt instead.";
   }
 }
 
