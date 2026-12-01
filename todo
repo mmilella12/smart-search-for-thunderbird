@@ -33,4 +33,94 @@ Start with ideas 1–3. They're small, and duplicate-skipping alone may remove a
 
 Altro da capire
 
+MULTI-INDEX STRATEGY (details and sources in INDEX.MD)
+
+1. TEXT INDEX (default for everyone: pure JS, no Python, no new prompt)
+Where
+- Indexing runs in the MV2 persistent background page. Stay on MV2: MV3 stops the page and its Workers after 30 s idle.
+- messenger.* doesn't work in Workers: read messages in the page, do matching and embedding in Workers.
+Storage
+- IndexedDB, shared by the background page, the search tab and Workers. Add the "unlimitedStorage" permission: no prompt, never evicted, wiped on uninstall. Not storage.local.
+- messages   key accountId\0headerMessageId -> date, from, to/cc/bcc, real subject, size, flags, encrypted, textHash, extractorVersion
+- texts      same key -> subject + body. Plain mail only; encrypted text stays in an in-memory Map for the session.
+- locations  key accountId\0folderPath\0headerMessageId -> one record per copy (Gmail labels, Sent + Inbox)
+- folders    key accountId\0folderPath -> count snapshot, date watermark, build checkpoint
+- Never store MessageHeader.id (restarts at 1 every session) or MailFolder.id (changes on rename/move).
+- 100k mails ≈ 150–170 MB on disk (IndexedDB compresses automatically).
+Initial build (fast + resumable)
+- Call messages.query({folderId, messagesPerPage: 2000}). The default is 100 per page with a forced 25 ms wait after each page, i.e. 25 s wasted per 100k headers. This is also a quick win for today's code.
+- Newest first, folder by folder, checkpoint after each folder: after a restart the build resumes instead of starting over.
+- getFull({decrypt:false}); a second read with decrypt:true only when the status is "skipped" (as today).
+- 4–8 reads in flight, not 16: getFull parses MIME on Thunderbird's main thread, so too many make the UI stutter. Use the idle API.
+- While building, search = cache + live getFull for mail not yet indexed (today's code becomes the fallback).
+Automatic updates (pull-based; events are only a hint because they lose mail, bug 1850289)
+- Startup: register all listeners FIRST (events fired before that are lost). Then catch up: compare folders.getFolderInfo().totalMessageCount with the snapshot, query with fromDate = watermark − 2..7 days, read only the keys not yet stored.
+- onNewMailReceived(listener, true) (monitorAllFolders; without it Sent/Archives never fire) -> index now.
+- onMoved / onCopied -> update locations.
+- onDeleted -> drop the copy; drop the message when no copy is left.
+- onUpdated -> flags only, never re-read the body.
+- folders.onRenamed / onMoved -> rewrite stored paths.
+- Every event also marks its folder "dirty".
+- Before each search: catch up the dirty folders, time-boxed to 1–2 s.
+- Verify & repair (button + weekly): full re-list, diff against locations. It is the only way to catch deletes and moves made while Thunderbird was closed, and back-dated mail: date is the Date header (send time), and no received date or IMAP UID is exposed.
+Search
+- A Worker streams the texts (paginated getAll) and runs lib/matchers.js unchanged: exact by construction. Measured 0.15–0.6 s per query over 100k mails (outside Thunderbird; re-measure inside it).
+- Whole word: literal search + a boundary check at each hit (239 ms vs 3.1 s with a lookbehind regex).
+- Don't keep all the text in RAM: 250M chars = 250–500 MB of heap (one "€" makes a whole string 2 bytes per char).
+- No MiniSearch / FlexSearch / Orama: they can't find substrings, lose some whole-word hits, and take ~1.6 GB of RAM at 100k.
+- If too slow at 150k+: an FTS5 trigram index in sqlite-wasm (0.37x the text size) as a prefilter via MATCH, with the matchers confirming.
+
+2. GTE INDEX ON TOP (opt-in: "Similar meaning" and "Both" modes)
+Model
+- onnx-community/gte-multilingual-base: onnx/model_quantized.onnx (q8, 340 MB) + tokenizer.json (17 MB). The official repo has no ONNX. Pin the revision and check the sha256.
+- Download on first use after the user agrees, straight from Hugging Face (CORS ok, no host permission), and keep it in the Cache API (persistent thanks to unlimitedStorage).
+- Never put it inside the .xpi: ATN allows at most 100 MiB per file, and every add-on update would re-download it.
+Runtime (no Python needed)
+- transformers.js 4.3.x + onnxruntime-web 1.31.x bundled in the .xpi, in a module Worker owned by the background page.
+- Override the defaults, which load from a CDN (blocked): env.backends.onnx.wasm.wasmPaths = runtime.getURL("vendor/ort/"), wasm.proxy = false, env.useWasmCache = false.
+- The MV2 default CSP already allows WebAssembly; declare 'wasm-unsafe-eval' anyway.
+- pipeline("feature-extraction", model, {dtype: "q8"}), called with {pooling: "cls", normalize: true}, no prefix. The onnx-community README (mean pooling + a prefix) is wrong for this model.
+- Truncate the text to 128–256 tokens yourself: nothing truncates it automatically, and 8192 tokens is impossible in WebAssembly.
+Speed (the real limit)
+- One CPU thread only (add-on pages have no SharedArrayBuffer): ~0.75–2.4 s per email (estimate) = 21–67 h for 100k emails.
+- So: newest first, only when the computer is idle, resumable, status "N of M"; optionally only the last N years.
+- WebGPU when navigator.gpu gives an adapter (TB 153+/161 on Windows and Apple Silicon; use the fp16/q4f16 files): much faster, not measured.
+- The search side is fine: embedding the query takes ~0.1–0.2 s, scoring 100k vectors ~10 ms.
+What to embed / store
+- One vector per message: subject + body cleaned for embedding (quotes and signatures removed with email-reply-parser, no URLs or base64). The exact index keeps the full text.
+- Matryoshka 256 dims (~2% quality loss) stored as int8 = 25.6 MB per 100k, in ArrayBuffer shards of 2048 vectors, with the same key.
+- Brute-force dot products, with the filters (date/account/folder) applied as a mask before scoring. No ANN library.
+- Encrypted mail: vectors stay memory-only too (embeddings can be turned back into text).
+- meta.embedSpec = model + revision + ONNX file + dims + quantization + token limit. When it changes, re-embed in the background (vectors from different models are incompatible); textHash skips unchanged mail.
+Modes
+- Exact (default, unchanged).
+- Similar meaning (GTE only, labelled "may not contain your words").
+- Both = Reciprocal Rank Fusion: score = sum of 1/(60 + rank) over the two lists.
+Before building it: 1–2 day spike in TB 153 and 161
+- Does the model load? Real output names? Emails/s at 128/256/512 tokens, RAM, WASM vs WebGPU, cosine >= 0.99 against Python.
+- If < ~1 email/s: lighter CPU model (granite-embedding-107m-multilingual, ~10x faster), gte only with WebGPU.
+- TB 128 and 140 ESR are end-of-life (current: Release 161, ESR 153), and WebGPU needs 153+: decide the minimum version.
+- Python only as an optional "turbo backend" via native messaging (INDEX.MD §4), never required.
+
+3. WEBGPU: MINIMUM SETUP (no version is guaranteed bug-free, so the add-on must check the results itself)
+Minimum
+- Thunderbird 153 ESR or 161 Release. In 128 and 140 ESR WebGPU is off (and both are end-of-life).
+- Windows (Direct3D 12), or macOS on Apple Silicon (any macOS version, from TB 153).
+- Linux (any CPU or GPU: Intel, AMD, NVIDIA) and Intel Macs: off in every release build.
+  The add-on still works there: GTE runs on the CPU (WebAssembly) with the same results. Only the first semantic indexing is slower (~0.75–2.4 s per email); searching stays fast (query ~0.1–0.2 s).
+  Linux options, best first:
+  1. Do nothing: Thunderbird takes Firefox's WebGPU default, so when Firefox turns it on for Linux, TB Release gets it too, and requestAdapter() picks it up with no code change.
+  2. A lighter CPU model (granite-embedding-107m-multilingual, ~10x less compute) if gte is too slow.
+  3. The optional Python backend: multi-threaded CPU or an NVIDIA GPU with CUDA, ~2–10x faster than WebAssembly (not in Flatpak/Snap Thunderbird).
+  4. dom.webgpu.enabled = true by hand in the Config Editor: unsupported (off on purpose). The self-test catches wrong results, not crashes. Own experiments only.
+- No manifest permission and no CSP change needed. Don't raise strict_min_version for this: older versions and other OSes simply use the CPU fallback.
+Known bug
+- Firefox bug 2076523 (open, unconfirmed, reported on 157): onnxruntime-web gives wrong results on WebGPU with Direct3D 12 (Windows). So even 161 on Windows may produce wrong vectors.
+Make it bug-proof (minimal)
+1. In the embedding Worker: adapter = await navigator.gpu?.requestAdapter(). No adapter -> CPU (wasm, q8).
+2. adapter.features.has("shader-f16") is false -> CPU. The fp16 file needs it, and fp32 would be a 1.26 GB download.
+3. Self-test before indexing: embed 5–10 fixed sentences (Italian + English) on WebGPU and compare them with reference vectors shipped in the .xpi (~30 KB, computed once with Python onnxruntime from the same model_fp16.onnx). Any cosine < 0.99 -> CPU, and write it in the activity log.
+4. Repeat the self-test after every Thunderbird update (store the version that passed in meta).
+5. Store the variant (webgpu-fp16 or wasm-q8) in embedSpec. If it changes, re-embed in the background: fp16 and q8 vectors are slightly different.
+
 
