@@ -1,0 +1,238 @@
+# Smart Search: roadmap
+
+Restructured from the old `todo` notes (original text: `git show 8e66b71:todo`).
+
+| Mark | Meaning |
+|---|---|
+| ✅ | Makes sense, planned |
+| 🟡 | Makes sense, but later, or only if measurements call for it |
+| ❌ | Don't do it (reason given) |
+| ✔️ | Already done: the old note was out of date |
+| 🔍 | Check this fact before relying on it |
+
+## Implementation order at a glance
+
+| # | Step | Effort | Depends on | Outcome |
+|---|---|---|---|---|
+| 1 | Quick wins | ½–1 d | none | Rename, faster listing, timing in the log |
+| 2 | Measure | ½–1 d | 1 | Numbers that justify the index (or don't) |
+| 3 | Header index ("save the listing") | ~2 d | 2 | A saved list of all mail that keeps itself up to date |
+| 4 | Text cache | 3–4 d | 3 | 100k mails searched in < 2 s |
+| 5 | Query syntax + recipients | ~2 d | none (parallel to 3–4) | `from:` `to:` `after:` … shown as chips |
+| 6 | Polish (optional) | — | 4 | Relevance sort, extra modes |
+| 7 | Semantic search | spike 1–2 d, build 5–8 d | 4 | "Similar meaning" mode, only if the spike says go |
+
+Steps 3–4 are engine work (Person A). Step 5 is parser/UI work (Person B) and can start right away.
+
+---
+
+## Already done (out of date in the old notes)
+
+- ✔️ **Duplicate copies are read once** (Gmail labels). `listCandidates()` keys on `accountId + headerMessageId` since v0.5.0. So the old advice "start with ideas 1–3, duplicate-skipping removes about a third of the work" is done.
+- ✔️ **Results come newest first.** Candidates are sorted by date and placed by `rank`. "Our results arrive in folder order" is no longer true.
+- ✔️ **The log shows the total search time** in the end-of-search summary. Timing per phase was added in step 1.3.
+
+---
+
+## Step 1: Quick wins (½–1 day)
+
+### 1.1 ✅ Rename to "Smart Search" (the repository's name)
+- `manifest.json`: `name`, `browser_action.default_title`, and `description` (it starts with "Exact search…").
+- `search/search.html`: `<title>` and `<h1>`.
+- `lib/log.js`: `PREFIX = "[Exact Search]"`.
+- `search/log-panel.js`: `exact-search-log.txt` (2 places).
+- `scripts/build.py`: `PACKAGE_NAME = "exact-search"` → `"smart-search"`. Safe: the release workflow regenerates `updates.json` with the new `.xpi` name.
+- `DESCRIPTION.md`, `README.md`.
+- ⚠️ **Don't change** the gecko `id` (`thunderbird-smart-search@extensions`): Thunderbird matches updates on it, and it already says "smart-search".
+- **Done.** Kept on purpose: `updates.json` still links `exact-search-0.5.0.xpi` (the asset already published for v0.5.0; the next release rewrites it), and the `localStorage` key `exactSearch.scope` in `search/search.js` (renaming it would lose the saved account choices).
+
+### 1.2 ✅🔍 Faster listing: `messagesPerPage`
+Add it to `buildQueryInfo()`. Pages hold 100 messages by default, and there may be a fixed wait after each page (claimed: ≈ 25 s wasted per 100k headers). It's one line, and step 1.3 measures the gain.
+- **Done: `messagesPerPage: 1000`.** Checked in the source (`ExtensionMessages.sys.mjs`, ESR 128 and comm-central):
+  - The claim is true: `addPage()` ends with `setTimeout(resolve, 25)`, and the default page size is the pref `extensions.webextensions.messagesPerPage` = 100. That's 1000 pages × 25 ms = 25 s per 100k headers. At 1000 per page it's 2.5 s.
+  - `messagesPerPage` and `autoPaginationTimeout` are in the 128 ESR schema (not 115), with no maximum.
+  - Thunderbird scans eagerly in the background, without waiting for `continueList()`. Between two pages the scan is synchronous on its main thread, so very big pages (5000+) would freeze it for longer: hence 1000, not more.
+  - ESR 128/140 also close a page after `autoPaginationTimeout` (1 s by default), so the progress bar keeps moving. comm-central does it with a timer that can't fire during a synchronous scan, so there the pages are cut at 1000 messages (unverified in practice).
+
+### 1.3 ✅ Timing in the activity log
+Add these to the end-of-search summary: listing time, reading time, messages/s, average and p95 `getFull()` time, and average and p95 extracted text size. This *is* the "Phase 0" measuring tool, and it stays useful afterwards.
+- **Done.** A "Timing" entry follows the end-of-search summary. Its *Details* hold the numbers, ready for the table in step 2: listing seconds and pages, reading seconds, messages/s, reads in flight, plus average / p95 / max of the `getFull()` time, of the text extraction time (HTML → text) and of the text length (subject + body).
+- Dropped: a "UI stutter" probe (timer lag measured on the search page). Thunderbird runs add-on pages in a separate process (`extensions.webextensions.remote = true` in `all-thunderbird.js`), so it wouldn't see the main thread, which is where `getFull()` does its work.
+
+### 1.4 ✅ Try 4 / 8 / 16 reads in flight
+`READS_IN_FLIGHT` is 16 today. `getFull()` parses MIME on Thunderbird's main thread, so more reads at once can make the UI stutter without being any faster. Pick the value from step 1.3's numbers.
+- **Prepared, still to run in Thunderbird.** Confirmed in the source: `getFull()` streams the message, then parses it with the synchronous `MimeParser.parseSync` on the main process's main thread, the one that also draws the UI. It stays at 16 until we have numbers. The "Timing" entry records the value used. How to compare:
+  1. Run one full search to warm the caches (IMAP downloads, disk). Its numbers don't count.
+  2. For each of 16, 8 and 4: set `READS_IN_FLIGHT` in `lib/search.js`, press **Reload** in `about:debugging`, run the same search twice, and copy the "Timing" entry. While it runs, scroll the message list and switch folders to feel for stutter.
+  3. Pick the smallest value whose messages/s is within ~10 % of the best. Then update the value here, in step 4 ("4–8 reads in flight") and in DESCRIPTION.md ("16 reads run at the same time").
+
+  | Mailbox | Reads in flight | Messages | Reading s | msgs/s | getFull avg / p95 ms | Stutter? |
+  |---|---|---|---|---|---|---|
+  | | 16 | | | | | |
+  | | 8 | | | | | |
+  | | 4 | | | | | |
+
+### 1.5 ✅🔍 Fix DESCRIPTION.md about `messages.query({body/fullText})`
+DESCRIPTION.md says Thunderbird's built-in search "reads its database". It probably re-reads every message instead (maybe decrypting them too). If that's confirmed, correct the text. Our reasons for doing our own matching are then exact modes (substring, whole word, regex), snippets, newest-first results and, later, the index. "It can't see encrypted mail" would no longer be one of them. Also replace the "Next phases" section with a link to this file.
+- **Done, confirmed** in the source (ESR 128 and comm-central):
+  - For `body`/`fullText`, each candidate is processed with `msgHdrProcessor.getDecryptedTree()`: the whole message is streamed, parsed with `parseSync`, and decrypted with `MimeTreeDecrypter({disablePrompts: true})`. That's the same work as our `getFull()`.
+  - `subject` (and the first check of `fullText`) is a case-sensitive `includes` on the database subject. For encrypted mail that is "..." until the message is opened in Thunderbird. That adds one reason of ours: the protected subject.
+  - DESCRIPTION.md (section "Encrypted email") and the header comment of `lib/search.js` are corrected. "Next phases" now links here.
+
+---
+
+## Step 2: Measure (½–1 day)
+
+Run on real mailboxes (one Gmail, one plain IMAP, one with encrypted mail) and write the numbers here:
+
+| Mailbox | Messages | Listing s | Reading s | msgs/s | Text avg / p95 | Encrypted |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+Plus one synthetic test inside Thunderbird: write 100k fake records to IndexedDB, then measure a full streaming read and the RAM it uses.
+
+**Exit criterion:** if a full search over the real mailboxes takes more than ~10 s, build steps 3–4 (expected).
+
+---
+
+## Step 3: Header index, "save the listing" (~2 days)
+
+The first half of the index: store the *list* of messages, not their text yet. The hardest part is keeping the index in sync without missing mail, so get that right on cheap data before adding bodies.
+
+### Where it runs
+- ✅ The MV2 **persistent background page** does the indexing. Stay on MV2: MV3 stops the page and its Workers after 30 s idle.
+- ✅ `messenger.*` doesn't exist in Workers. Read messages in the page; matching (and later embedding) runs in Workers.
+
+### Storage (IndexedDB, shared by the background page, the search tab and Workers)
+- ✅🔍 Add the `"unlimitedStorage"` permission: the data is never evicted, and it's wiped on uninstall. Don't use `storage.local`. Check whether it shows a permission prompt: if it does, existing users approve it once when they update.
+- Stores:
+
+| Store | Key | Value |
+|---|---|---|
+| `messages` | `accountId \0 headerMessageId` | date, from, to/cc/bcc, real subject, size, flags, encrypted, textHash, extractorVersion |
+| `locations` | `accountId \0 folderPath \0 headerMessageId` | one record per copy (Gmail labels, Sent + Inbox), with size + date |
+| `folders` | `accountId \0 folderPath` | message count snapshot, date watermark |
+| `texts` | same as `messages` | added in step 4 |
+
+- ✅ **Never store `MessageHeader.id`**: it restarts at 1 every session. Keying on it hid 75–100 % of the newest mail in another add-on (OmniSearch). **Don't store `MailFolder.id` either**: it changes when a folder is renamed or moved.
+
+### Keeping it up to date
+Updates are pull-based. Events are only hints, because they can lose mail (bug 1850289).
+1. At startup, **register every listener first**, because events fired earlier are lost. Then catch up: compare `folders.getFolderInfo().totalMessageCount` with the stored snapshot, query with `fromDate = watermark − 7 days`, and add only the keys not stored yet.
+2. `messages.onNewMailReceived(listener, true)`: the `true` covers all folders. Without it, Sent and Archives never fire.
+3. `onMoved` / `onCopied` update `locations`. `onDeleted` drops the copy, and the message once no copy is left. `onUpdated` changes flags only and never re-reads the body.
+4. `folders.onRenamed` / `onMoved` rewrite the stored paths.
+5. Every event also marks its folder **dirty**. Before each search, catch up the dirty folders (time-boxed to 1–2 s).
+6. ✅ **Verify & repair** (button + weekly): list everything again and diff it against `locations`. This is the only way to catch deletes and moves made while Thunderbird was closed, and back-dated mail: the stored date is the send date, and Thunderbird exposes no received date or IMAP UID.
+
+### Opening a result in a later session
+The stored key is not a message id. Resolve it on click with `messages.query({folderId: accountId + ":/" + path, headerMessageId})`, which scans one folder only.
+
+### Done when
+After a day of normal use (new mail, moves, deletes, a restart), Verify & repair finds **zero** differences.
+
+---
+
+## Step 4: Text cache (3–4 days)
+
+Store the extracted subject and body of each message and search that copy. It stays exact by construction: `lib/matchers.js` runs unchanged, and it has no DOM dependency, so it works in a Worker.
+
+### Encrypted mail
+- ✅ **(a) Plain mail on disk, encrypted mail in memory only** (a `Map` for the current session). Encrypted mail is re-decrypted once per session, about 1–2 % of all mail. Saving decrypted text to disk would defeat the encryption.
+- 🟡 (b) An opt-in "also save encrypted text to disk", as OmniSearch has. Later, and only if someone asks for it.
+- ❌ (c) Encrypting the cache with a passphrase entered every session: too much complexity for the gain.
+
+### Initial build (resumable)
+- Newest first. The stored keys are the checkpoint: after a restart, skip keys already in `texts`.
+- Same reading as today: `getFull({decrypt: false})`, then a second read with `decrypt: true` only when needed.
+- 4–8 reads in flight (the value from step 1.4), only while the computer is idle (`idle` API).
+- `extractorVersion`: when a change to `body.js` changes the extracted text, re-extract in the background.
+
+### Search
+- ✅ **Hybrid while building:** the cache for indexed mail, plus today's live `getFull()` for the rest. Users never wait for the index, and today's code becomes the fallback.
+- ✅ Keep the `search()` generator contract with the UI unchanged. Only the read step changes (getFull → cache).
+- ✅ A Worker streams `texts` (paginated `getAll`) and runs the matchers. Don't hold all the text in RAM: 250 M characters take 250–500 MB of heap.
+- 🟡 Faster whole-word search: a literal search plus a boundary check at each hit (239 ms vs 3.1 s with a lookbehind regex).
+
+### Message-ID collisions
+Two copies can share a Message-ID but differ in size (resent list mail, clients reusing IDs). Store them as separate entries (key + size suffix) instead of merging them. Today's duplicate-skipping has the same blind spot.
+
+### UI
+A status line ("N not yet indexed"), "Verify & repair", "Delete index", and the index size.
+
+### Done when
+100k messages are searched in < 2 s, and on 20 test queries the cached search returns **exactly** the same results as the live search. Today's code serves as the reference.
+
+---
+
+## Step 5: Query syntax + recipients (~2 days, parallel to steps 3–4)
+
+This doesn't depend on the index and can start now (Person B).
+- ✅ A parser that produces the same `{query, mode, filters}` object: `from:` `to:` `cc:` `subject:` `after:` `before:` `newer_than:` `has:attachment` `is:encrypted` `in:folder` `"exact phrase"`.
+- ✅ Show each filter the parser understood as a **chip**. Report the ones it can't understand instead of silently ignoring them.
+- ✅ **Recipients:** we don't look at To/Cc at all today. Add `to:`/`cc:` filters to `matchesHeaderFilters()`. `recipients`, `ccList` and `bccList` are in the MessageHeader, so no extra read is needed.
+- The engine already supports most of these filters, but the page doesn't show them. The syntax exposes them without adding form fields.
+
+---
+
+## Step 6: Polish (optional, after step 4)
+
+- 🟡 **Sort by relevance** as an option: a match in the subject or sender ranks higher, and newer mail is favoured. The default stays "newest first", which is predictable.
+- 🟡 **Ignore quoted replies** as an option. It reduces duplicate hits, but a word that appears only in the quote is missed, so it's never the default.
+- 🟡 **Fuzzy / typo-tolerant mode** as a separate, explicit mode, never mixed into exact.
+- 🟡 **FTS5 trigram prefilter** (sqlite-wasm, ~0.37× the text size), only if mailboxes of 150k+ messages are too slow. The matchers still confirm each hit.
+
+---
+
+## Step 7: Semantic search ("Similar meaning"), only after a spike
+
+**Reality check for us:** on Linux (and Intel Macs), WebGPU is off in every Thunderbird release build. So embedding runs on **one CPU thread** (add-on pages have no SharedArrayBuffer): about 0.75–2.4 s per email, i.e. **21–67 hours for 100k emails**. Our own machines run Linux, so the slow path is our main path. Searching is fast (embedding the query takes ~0.1–0.2 s, scoring 100k vectors ~10 ms). Building the index is the problem.
+
+Why bother at all: on long Italian documents, keyword search (BM25) beats GTE alone (70.9 vs 66.7), but across languages GTE wins (69.0 vs 31.5). Hence both, fused.
+
+### 7.1 Spike (1–2 days): go / no-go
+1. **First, 1 hour:** does `browser.trial.ml` (Firefox's built-in ML engine) work in Thunderbird? 🔍 If it does, it runs on several threads and could replace the whole custom runtime.
+2. transformers.js + onnxruntime-web in a module Worker, in TB 153 ESR and 161. Does `gte-multilingual-base` (q8) load? What are the real output names? Measure emails/s at 128/256/512 tokens, RAM, and cosine ≥ 0.99 against Python.
+3. The same with the lighter `granite-embedding-107m-multilingual` (~10× less compute).
+4. A 50-query quality test on our own mail: exact vs semantic vs both, 768 vs 256 dims, gte vs granite.
+
+**Go** if some model reaches about 1 email/s or more on the CPU with acceptable quality. Otherwise it's a no-go, or semantic search covers only the last N months.
+
+### 7.2 Build (5–8 days, if go)
+- **Model:** downloaded on first use after the user agrees, straight from Hugging Face (pinned revision + sha256), and kept in the Cache API. Never inside the `.xpi`: ATN allows at most 100 MiB per file, and every update would re-download it.
+- **Runtime:** transformers.js + onnxruntime-web bundled in the `.xpi`, in a module Worker owned by the background page. Override the defaults that load from a CDN (blocked): `wasmPaths = runtime.getURL("vendor/ort/")`, `proxy = false`, `useWasmCache = false`. Use `pooling: "cls"`, `normalize: true` and no prefix (the onnx-community README is wrong for this model). Truncate texts to 128–256 tokens yourself: nothing does it automatically.
+- **What to embed:** one vector per message, from the subject and a cleaned body (quotes and signatures removed, no URLs or base64). The exact index keeps the full text.
+- **Storage:** Matryoshka 256 dims stored as int8 (25.6 MB per 100k), in ArrayBuffer shards of 2048 vectors with the same key. Brute-force dot products, with the filters applied as a mask first. No ANN library.
+- **Encrypted mail:** its vectors stay in memory only too, because embeddings can be turned back into text.
+- **`meta.embedSpec`** = model + revision + file + dims + quantization + token limit + variant. When it changes, re-embed in the background. `textHash` skips mail that hasn't changed.
+- **Indexing:** newest first, only while idle, resumable, with a "semantic: N of M" status. Terminate the Worker afterwards: WebAssembly memory never shrinks, and the model takes ≈ 0.7–1 GB. Sort batches by length, because padding costs time.
+- **Modes:** Exact (default) · Similar meaning (labelled "may not contain your words") · Both = Reciprocal Rank Fusion, `score = Σ 1/(60 + rank)`.
+
+### 7.3 WebGPU: minimal and defensive (Windows, Apple Silicon, TB 153+)
+1. Call `navigator.gpu?.requestAdapter()`. No adapter, or no `shader-f16` → use the CPU (wasm, q8).
+2. Self-test before indexing: embed 5–10 fixed Italian and English sentences and compare them with reference vectors shipped in the `.xpi` (~30 KB). Any cosine < 0.99 → use the CPU and write it in the log. (Firefox bug 2076523: onnxruntime-web gives wrong results on WebGPU with Direct3D 12.)
+3. Repeat the self-test after every Thunderbird update.
+4. No manifest or CSP change, and don't raise `strict_min_version`: other systems simply use the CPU.
+5. ❌ Don't tell users to set `dom.webgpu.enabled` on Linux: it's unsupported, and the self-test catches wrong results, not crashes. Linux gets WebGPU for free once Firefox enables it.
+6. 🟡 An optional Python "turbo backend" via native messaging. Never required, and it doesn't work with Flatpak/Snap Thunderbird.
+
+---
+
+## Decisions to take (with recommendation)
+
+| Question | Recommendation | Why |
+|---|---|---|
+| IMAP mail not stored offline: download it while indexing? | **Yes, index it**, throttled, newest first. On a read error, mark it "not indexed, retry later" | The live search already downloads it. An index that skipped it would find *less* than today |
+| Gmail "All Mail": index it? | **Yes** | Archived Gmail mail exists *only* there, and copies are deduplicated by key anyway |
+| Encrypted text on disk? | **No** (option a) | It would defeat the encryption |
+| Minimum Thunderbird version | **Keep 128.0.1** | The text index needs nothing newer; semantic features check for support at runtime |
+| Semantic scope | **Last 2 years** by default, if step 7 goes ahead | Caps the 21–67 h CPU cost |
+
+## Don't do
+
+- ❌ **Typo tolerance in the default mode:** it breaks "exact, predictable". At most a separate fuzzy mode (step 6).
+- ❌ **A body cap** (OmniSearch indexes only the first 4,000 characters): words further down long emails would never be found.
+- ❌ **Dropping quoted replies by default:** a word that appears only in the quote would be missed. An option at most.
+- ❌ **MiniSearch / FlexSearch / Orama:** they can't find substrings, lose some whole-word hits, and take ~1.6 GB of RAM at 100k mails.
+- ❌ **MV3:** it stops the background page and Workers after 30 s idle.
+- ❌ **Putting the model inside the `.xpi`.**
