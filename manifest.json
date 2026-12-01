@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Smart Search",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Searches the subject and body of emails for exact words and phrases, including encrypted (OpenPGP / S/MIME) emails.",
   "browser_specific_settings": {
     "gecko": {
