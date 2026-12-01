@@ -1,5 +1,6 @@
 // Search page UI. Owner: Person B.
 import { inspectMessage, search } from "../lib/search.js";
+import { parseQuery } from "../lib/query.js";
 import { errorText, log } from "../lib/log.js";
 import { initLogPanel } from "./log-panel.js";
 
@@ -12,11 +13,14 @@ const SCOPE_KEY = "exactSearch.scope";
 // Before each search, the background page checks the folders changed since
 // the last check (TODO.md step 3). The search waits for it at most this long.
 const INDEX_CATCH_UP_BUDGET_MS = 1500;
+const SIZE_REFRESH_MS = 10 * 1000; // the index size shown is read at most this often
 let controller = null;
+let indexPort = null; // to the background page (initIndex)
 
 initLogPanel({ onInspect: inspectSelected });
 initScope();
 initIndex();
+initChips();
 
 // Anything unexpected in this page also goes to the log panel.
 window.addEventListener("error", (event) => log.error(`Unexpected error: ${event.message}`, {
@@ -26,6 +30,12 @@ window.addEventListener("unhandledrejection", (event) => log.error(`Unexpected e
 
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const options = readOptions();
+  if (options.problems.length) {
+    // A filter that can't be used is not dropped silently: nothing is searched.
+    $("status").textContent = `Not searched: ${options.problems.join("; ")}.`;
+    return;
+  }
   controller?.abort(); // a new search replaces the running one
   const own = (controller = new AbortController());
   log.clear(); // the log panel shows the current search
@@ -40,12 +50,15 @@ $("form").addEventListener("submit", async (event) => {
 
   let found = 0;
   let last = null;
+  // The text index starts no new read while this runs: the search reads too.
+  indexPort?.postMessage({ type: "smartSearch.searching", active: true });
   try {
     await catchUpIndex();
     if (own !== controller) return;
+    const { query, mode, combine, caseSensitive, filters } = options;
     const stream = search({
-      ...readOptions(),
-      filters: { encryptedOnly: $("encryptedOnly").checked, ...readScope() },
+      query, mode, combine, caseSensitive,
+      filters: { ...filters, encryptedOnly: filters.encryptedOnly || $("encryptedOnly").checked, ...readScope() },
       signal: own.signal,
       onProgress: (progress) => {
         if (own !== controller) return;
@@ -73,6 +86,7 @@ $("form").addEventListener("submit", async (event) => {
     if (own === controller) {
       $("cancel").disabled = true;
       $("progress").hidden = true;
+      indexPort?.postMessage({ type: "smartSearch.searching", active: false });
     }
   }
 });
@@ -121,7 +135,7 @@ async function inspectSelected() {
  */
 function initIndex() {
   // The background page sends the status right away, then every change.
-  const port = messenger.runtime.connect({ name: "smartSearch.page" });
+  const port = (indexPort = messenger.runtime.connect({ name: "smartSearch.page" }));
   port.onMessage.addListener((message) => {
     if (message?.type === "smartSearch.indexStatus") showIndexStatus(message.status);
     else if (message?.type === "smartSearch.log" && ["info", "warn", "error"].includes(message.level)) {
@@ -139,6 +153,20 @@ function initIndex() {
       $("indexVerify").disabled = false;
     }
   });
+  $("indexDelete").addEventListener("click", async () => {
+    if (!confirm("Delete the saved index (the list of messages and their text) and build it again from scratch?\n\n"
+      + "Until the text is indexed again, searches read the messages live, as without an index.")) return;
+    $("indexDelete").disabled = true;
+    try {
+      // Resolves once the list of messages is built again; the text follows in the background.
+      await messenger.runtime.sendMessage({ type: "smartSearch.index.delete" });
+    } catch (error) {
+      log.error(`Delete index failed: ${errorText(error)}`);
+    } finally {
+      $("indexDelete").disabled = false;
+      showIndexSize(true);
+    }
+  });
 }
 
 /** Lets the background page check the folders changed since its last check, for a moment at most. */
@@ -150,7 +178,10 @@ async function catchUpIndex() {
   }
 }
 
-/** @param {import("../lib/indexer.js").IndexStatus} status */
+/**
+ * @param {import("../lib/indexer.js").IndexStatus & {text?: import("../lib/text-indexer.js").TextStatus}} status
+ *   the list of messages, with the status of the text index in `text`
+ */
 function showIndexStatus(status) {
   if (!status) return;
   const progress = status.foldersTotal ? ` ${count(status.foldersDone)} of ${count(status.foldersTotal)} folders` : "";
@@ -179,16 +210,93 @@ function showIndexStatus(status) {
     }
   }
   if (status.error) text += ` Error: ${status.error}.`;
+  if (status.text && status.state !== "starting" && status.state !== "building") text += describeTextIndex(status.text, status.messages);
   $("indexStatus").textContent = text;
   $("indexVerify").disabled = ["starting", "building", "verifying"].includes(status.state);
+  $("indexDelete").disabled = status.state === "starting";
+  showIndexSize();
 }
 
 /**
+ * The text index part of the status line: how many messages have their text
+ * saved, and how many are not indexed yet (those are read live by a search).
+ * @param {import("../lib/text-indexer.js").TextStatus} text
+ * @param {number} messages messages in the index
+ */
+function describeTextIndex(text, messages) {
+  const missing = Math.max(0, messages - text.texts);
+  const counts = `${count(text.texts)} indexed, ${count(missing)} not yet indexed`;
+  let line;
+  switch (text.state) {
+    case "waiting":
+      line = ` Text: ${counts} (indexing starts 30 s after Thunderbird starts).`;
+      break;
+    case "listing":
+      line = ` Text: ${counts}, listing the messages to index…`;
+      break;
+    case "indexing":
+      line = ` Text: ${counts} (indexing${text.rate ? `, ${text.rate} messages/s` : ""}…).`;
+      break;
+    case "paused":
+      line = ` Text: ${counts} (paused while searching).`;
+      break;
+    case "error":
+      line = ` Text: ${counts}. Error: ${text.error}.`;
+      break;
+    default:
+      line = missing ? ` Text: ${counts} (searched live).` : ` Text: all ${count(text.texts)} messages indexed.`;
+  }
+  if (text.skipped) line += ` ${count(text.skipped)} skipped this session (unreadable, not decrypted or not downloaded: see the activity log).`;
+  return line;
+}
+
+let sizeReadAt = 0;
+/** Shows how much disk space the add-on's data takes (almost all of it is the index). */
+async function showIndexSize(now = false) {
+  if (!now && Date.now() - sizeReadAt < SIZE_REFRESH_MS) return;
+  sizeReadAt = Date.now();
+  try {
+    const { usage } = await navigator.storage.estimate();
+    $("indexSize").textContent = Number.isFinite(usage) ? `Size on disk: ${formatBytes(usage)}.` : "";
+  } catch {
+    $("indexSize").textContent = "";
+  }
+}
+
+function formatBytes(bytes) {
+  const units = ["bytes", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toLocaleString(undefined, { maximumFractionDigits: unit < 2 ? 0 : 1 })} ${units[unit]}`;
+}
+
+/** Shows, while typing, the filters understood in the search box (lib/query.js). */
+function initChips() {
+  const render = () => {
+    const chips = parseQuery($("query").value).chips.map(({ kind, label }) => {
+      const chip = document.createElement("span");
+      chip.className = `chip ${kind}`;
+      chip.textContent = label;
+      return chip;
+    });
+    $("chips").replaceChildren(...chips);
+  };
+  $("query").addEventListener("input", render);
+  render();
+}
+
+/**
+ * The search box parsed (lib/query.js): the words to find and the filters.
  * The page offers exact substring matching with all words required. The
  * engine also has "word" and "regex" modes and combine: "any".
  */
 function readOptions() {
-  return { query: $("query").value, mode: "substring", combine: "all", caseSensitive: $("caseSensitive").checked };
+  const { query, filters, problems } = parseQuery($("query").value);
+  return { query, filters, problems, mode: "substring", combine: "all", caseSensitive: $("caseSensitive").checked };
 }
 
 /**
@@ -275,8 +383,12 @@ function showProgress(progress, found) {
     bar.max = progress.total;
     bar.value = progress.done;
   }
-  $("status").textContent = `Searching… ${count(progress.done)} of ${count(progress.total)} messages read, `
+  $("status").textContent = `Searching… ${count(progress.done)} of ${count(progress.total)} messages checked${fromIndex(progress)}, `
     + `${count(found)} found.${duplicateCount(progress)}${cryptoCounts(progress)}`;
+}
+
+function fromIndex(progress) {
+  return progress.cached ? ` (${count(progress.cached)} from the text index)` : "";
 }
 
 function duplicateCount(progress) {
@@ -297,7 +409,7 @@ function cryptoCounts(progress) {
 function summary(progress, found, cancelled) {
   let text = `${cancelled ? "Cancelled" : "Done"}: ${found} messages found`;
   if (!progress) return `${text}.`;
-  text += ` in ${count(progress.done)} read.${duplicateCount(progress)}${cryptoCounts(progress)}`;
+  text += ` in ${count(progress.done)} checked${fromIndex(progress)}.${duplicateCount(progress)}${cryptoCounts(progress)}`;
   if (progress.errors) text += ` ${progress.errors} could not be read (see the activity log, top right).`;
   return text;
 }

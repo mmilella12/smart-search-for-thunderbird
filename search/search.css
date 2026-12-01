@@ -55,9 +55,18 @@ body { font-family: sans-serif; margin: 1rem; }
 #accountList { display: flex; flex-direction: column; gap: .35rem; padding-bottom: .4rem; border-bottom: 1px solid var(--border); }
 #accountList:empty { display: none; }
 
+/* Filters understood in the search box (lib/query.js), under the form. */
+#chips { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .45rem; }
+#chips:empty { display: none; }
+#chips .chip { border-radius: .8rem; padding: .05rem .55rem; border: 1px solid var(--border); font-size: .85em; }
+#chips .chip.filter { color: var(--accent); border-color: var(--accent); }
+#chips .chip.warning { color: var(--warn); border-color: var(--warn); background: var(--warn-bg); }
+#chips .chip.problem { color: var(--error); border-color: var(--error); background: var(--error-bg); }
+
 /* Index status line, under the form. */
 #index { display: flex; flex-wrap: wrap; gap: .25rem .6rem; align-items: center; margin: .6rem 0 0; color: var(--muted); font-size: .85em; }
-#indexVerify { font-size: inherit; }
+#indexSize:empty { display: none; }
+#indexVerify, #indexDelete { font-size: inherit; }
 
 #progress { width: 100%; margin-top: 1rem; }
 #status { color: var(--muted); }

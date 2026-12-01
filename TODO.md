@@ -157,37 +157,67 @@ After a day of normal use (new mail, moves, deletes, a restart), Verify & repair
 
 Store the extracted subject and body of each message and search that copy. It stays exact by construction: `lib/matchers.js` runs unchanged, and it has no DOM dependency, so it works in a Worker.
 
+**Done** (`lib/text-indexer.js`, `lib/text-search-worker.js`, `lib/reader.js`, the `texts` store in `lib/index-db.js`; how it works: [DESCRIPTION.md, "The text index"](DESCRIPTION.md#the-text-index)).
+
 ### Encrypted mail
-- ✅ **(a) Plain mail on disk, encrypted mail in memory only** (a `Map` for the current session). Encrypted mail is re-decrypted once per session, about 1–2 % of all mail. Saving decrypted text to disk would defeat the encryption.
-- ✅  also save encrypted text to disk, as OmniSearch has. 
+- ~~(a) Plain mail on disk, encrypted mail in memory only~~. Replaced by the next point.
+- ✔️ **Encrypted text is saved to disk like plain text**, as OmniSearch does (decided on 2026-12-01). Anyone who can read the Thunderbird profile can read the decrypted text of indexed mail. In return it is decrypted once, not once per session. **Delete index** removes it, and so does uninstalling the add-on.
+- Never stored: mail that could not be decrypted (the keys may be unlocked later, e.g. the Primary Password), and mail with only its headers downloaded. These are read live at every search, as before.
 
 ### Initial build (resumable)
-- Newest first. The stored keys are the checkpoint: after a restart, skip keys already in `texts`.
-- Same reading as today: `getFull({decrypt: false})`, then a second read with `decrypt: true` only when needed.
-- 4–8 reads in flight (the value from step 1.4), for both Object and BODY we want it at THE STARTUP OF THE APP after 30 seconds + A DIFFERENTIAL UPDATE WHEN THE SEARCH IS REQUESTED.
-- `extractorVersion`: when a change to `body.js` changes the extracted text, re-extract in the background.
+- ✔️ Newest first, Junk and Trash last. The stored keys are the checkpoint: after a restart, keys already in `texts` are skipped.
+- ✔️ Same reading as the live search: `readMessage()` / `analyzeMessage()` moved to `lib/reader.js`, used by both.
+- ✔️ **4 reads in flight** (`READS_IN_FLIGHT` in `lib/text-indexer.js`, the low end of 4–8, because this runs while the user works; step 1.4 is still to measure). Subject and body are both stored.
+- ✔️ **Starts 30 s after Thunderbird starts**, and after the header index's startup check (otherwise the texts of messages it doesn't list yet would be dropped).
+- ✔️ **Differential update:** every copy the header index adds (new mail, moves, the startup check, dirty folders, Verify & repair) is announced (`onAdded`) and read before the backlog. **When a search is requested:** the header catch-up runs (as in step 3), and the texts the search reads live are sent to the background page and stored. The next search finds them in the index.
+- ✔️ While a search runs, the builder starts no new read: the search reads live too.
+- ✔️ `extractorVersion` = `EXTRACTOR_VERSION` in `lib/body.js`, stored as `v` on every text (indexed). Texts from an older extractor are extracted again in the background, after the missing ones. Meanwhile the search uses the old text.
+- ✔️ A message that can't be read, can't be decrypted or has only its headers downloaded is skipped until the next session (never retried in a loop). It is searched live, and the log gets one summary with examples.
 
 ### Search
-- ✅ **Hybrid while building:** the cache for indexed mail, plus today's live `getFull()` for the rest. Users never wait for the index, and today's code becomes the fallback.
-- ✅ Keep the `search()` generator contract with the UI unchanged. Only the read step changes (getFull → cache).
-- ✅ A Worker streams `texts` (paginated `getAll`) and runs the matchers. Don't hold all the text in RAM: 250 M characters take 250–500 MB of heap.
-- ✅ Faster whole-word search: a literal search plus a boundary check at each hit (239 ms vs 3.1 s with a lookbehind regex).
+- ✔️ **Hybrid:** the listing is still Thunderbird's (real MessageHeaders, so no risk of missing mail if the saved list were behind). A Worker then matches the candidates whose text is stored, and the others are read live with `getFull()`, as before. The `search()` contract with the UI is unchanged; `progress` only gains `cached`.
+- ✔️ The Worker reads `texts` in pages (`getAll`, 400 per page) when the candidates are ≥ 25 % of the stored texts, otherwise it fetches the candidates' keys in batches. It never holds all the text. It runs the same `matchText()` as the live path (now pure, in `lib/matchers.js`; `has:attachment` uses an attachment count stored with the text, from `countAttachments()` in `lib/body.js`).
+- ✔️ **Fallback:** if the Worker fails, every candidate it hasn't checked is read live. If a text is removed while the search runs, that message is read live.
+- ❌ **Faster whole-word search: measured, not faster.** In Thunderbird 140 (SpiderMonkey) on 25 M characters, the lookbehind regex we already have takes 23 / 22 / 16 / 5 / 24 / 12 ms. A literal search with a boundary check at each hit takes 33 / 31 / 26 / 6 / 161 / 22 ms, for "fattura", "ut", "caffè", "invoice", "e" and case-sensitive "Fattura". Node (V8) gives the same picture. The 239 ms vs 3.1 s figure doesn't hold for this engine, so the regex stays.
 
 ### Message-ID collisions
-Two copies can share a Message-ID but differ in size (resent list mail, clients reusing IDs). Store them as separate entries (key + size suffix) instead of merging them. Today's duplicate-skipping has the same blind spot.
+- ✔️ The size is part of every key: messages are `accountId \0 headerMessageId \0 size`, copies are `accountId \0 folderPath \0 headerMessageId \0 size`. Two messages that share a Message-ID but differ in size are separate entries, with separate texts. The live search's duplicate-skipping uses the same key. Copies of one message (Gmail labels) have the same size, so they are still read once.
+- Database version 2: the old (version 1) stores are dropped at the upgrade and the header index is rebuilt (a listing, seconds).
 
 ### UI
-A status line ("N not yet indexed"), "Verify & repair", "Delete index", and the index size.
+- ✔️ The status line shows "Text: N indexed, M not yet indexed" (indexing / paused while searching / searched live), the messages skipped this session, and the size on disk (`navigator.storage.estimate()`).
+- ✔️ **Delete index** (with confirmation): empties every store and builds the index again from scratch. **Verify & repair** also removes texts without a message and counts them as differences.
+
+### Tested
+- Node with fake-indexeddb and a fake Thunderbird (19 checks): the v1 → v2 upgrade, collisions, the first pass (newest first, Trash last, failures skipped once), the differential update, a text not stored because its message isn't listed yet (then retried), stale texts extracted again, the pause, texts sent by a search, texts removed with their message, Verify & repair, hybrid results identical to a live-only search, Worker failure, a text removed during the search, upload, cancel, Delete index.
+- **Real Thunderbird 140 ESR**, headless, throwaway profile, 305 imported messages (34 checks): 14 searches give identical results from the index and live. Also covered: same Message-ID with different sizes, a message in two folders, an undecryptable PGP message (never stored, always live), delete + move (the text goes with a deleted message and stays with a moved one), Delete index + rebuild, and Verify & repair with 0 differences.
+- **Speed** (Thunderbird 140, headless, Local Folders, generated plain-text mail of ~4 KB):
+
+  | Mailbox | Messages | Live search | From the index | Text pass |
+  |---|---|---|---|---|
+  | Local Folders, generated | 4000 (16 M chars) | 3.9–4.5 s (listing 0.5 s + reading 3.4–4 s) | 0.65–0.83 s (listing 0.4 s + Worker 0.3 s) | 4000 texts in 5.7 s |
+
+  Where the Worker's time goes, for 4000 texts / 17.7 M characters: reading IndexedDB takes ~200 ms whatever the page size (100–4000), starting the Worker ~80 ms, and matching a rare word ~25 ms. Matching a word found in *every* message takes ~440 ms, because it builds the snippets of 4000 results. So reading runs at ~90 M characters/s: at the 250 M characters per 100k mails estimated above, that is **~3 s, not < 2 s**, plus Thunderbird's listing. Local Folders are the fast case for live reading. IMAP downloads and decryption make the live search much slower, and don't affect the index. Not tested yet: IMAP, Gmail, a large real profile.
+  - 🟡 If 100k mailboxes need < 2 s: list the candidates from the saved index instead of Thunderbird (saves the listing), and store the texts in bigger records, or compressed. Measure first.
 
 ---
 
 ## Step 5: Query syntax + recipients (~2 days, parallel to steps 3–4)
 
 This doesn't depend on the index and can start now (Person B).
-- ✅ A parser that produces the same `{query, mode, filters}` object: `from:` `to:` `cc:` `subject:` `after:` `before:` `newer_than:` `has:attachment` `is:encrypted` `in:folder` `"exact phrase"`.
-- ✅ Show each filter the parser understood as a **chip**. Report the ones it can't understand instead of silently ignoring them.
-- ✅ **Recipients:** we don't look at To/Cc at all today. Add `to:`/`cc:` filters to `matchesHeaderFilters()`. `recipients`, `ccList` and `bccList` are in the MessageHeader, so no extra read is needed.
-- The engine already supports most of these filters, but the page doesn't show them. The syntax exposes them without adding form fields.
+- ✔️ A parser (`lib/query.js`, `parseQuery()`) that produces the `{query, filters}` the engine takes:
+  - `from:` `to:` `cc:` `bcc:` `subject:`;
+  - `after:` (day included) and `before:` (day excluded), with dates `2024-03-01`, `2024/3/1`, `2024-03` or `2024`;
+  - `newer_than:` with `h` `d` `w` `m` `y`;
+  - `has:attachment` `is:encrypted` `in:folder`, and `"exact phrase"`.
+  
+  Values with spaces go in quotes (`from:"Mario Rossi"`). A query can be filters only (`is:encrypted from:bob`). To search for something that looks like a filter, put it in quotes (`"from:acme"`).
+- ✔️ Each filter understood is shown as a **chip** under the search box, while typing:
+  - A known filter with an unusable value (`after:ieri`, `has:pdf`, `from:` with nothing, the same filter twice, a start date after the end date) is a red chip, and the search doesn't run.
+  - An unknown `word:value` (`ticket:1234`) is searched as text, with an orange chip that says so. `Re:` and URLs are searched as text silently.
+- ✔️ **Recipients:** `to:` matches any recipient (To, Cc or Bcc, like Gmail), `cc:` only Cc, `bcc:` only Bcc. All three are checked in `matchesHeaderFilters()` from the MessageHeader, so no extra read is needed.
+- ✔️ `in:` matches a folder's name (any letter case), the end of its path (`in:Work/2024`), or its special use whatever its name in the user's language (`in:inbox`, `in:sent`, `in:trash`). Junk and Trash are searched when they match, even without "Include Junk and Trash". Only the matching folders are searched, not their subfolders. If no folder matches, the search says so.
+- The "Encrypted only" checkbox stays; it combines with `is:encrypted` (either one is enough).
 
 ---
 
@@ -219,7 +249,7 @@ Why bother at all: on long Italian documents, keyword search (BM25) beats GTE al
 - **Runtime:** transformers.js + onnxruntime-web bundled in the `.xpi`, in a module Worker owned by the background page. Override the defaults that load from a CDN (blocked): `wasmPaths = runtime.getURL("vendor/ort/")`, `proxy = false`, `useWasmCache = false`. Use `pooling: "cls"`, `normalize: true` and no prefix (the onnx-community README is wrong for this model). Truncate texts to 128–256 tokens yourself: nothing does it automatically.
 - **What to embed:** one vector per message, from the subject and a cleaned body (quotes and signatures removed, no URLs or base64). The exact index keeps the full text.
 - **Storage:** Matryoshka 256 dims stored as int8 (25.6 MB per 100k), in ArrayBuffer shards of 2048 vectors with the same key. Brute-force dot products, with the filters applied as a mask first. No ANN library.
-- **Encrypted mail:** its vectors stay in memory only too, because embeddings can be turned back into text.
+- **Encrypted mail:** decide again whether its vectors go to disk like its text (step 4 stores the decrypted text on disk). Embeddings can be turned back into text, so they are as sensitive as the text.
 - **`meta.embedSpec`** = model + revision + file + dims + quantization + token limit + variant. When it changes, re-embed in the background. `textHash` skips mail that hasn't changed.
 - **Indexing:** newest first, only while idle, resumable, with a "semantic: N of M" status. Terminate the Worker afterwards: WebAssembly memory never shrinks, and the model takes ≈ 0.7–1 GB. Sort batches by length, because padding costs time.
 - **Modes:** Exact (default) · Similar meaning (labelled "may not contain your words") · Both = Reciprocal Rank Fusion, `score = Σ 1/(60 + rank)`.
@@ -234,13 +264,18 @@ Why bother at all: on long Italian documents, keyword search (BM25) beats GTE al
 
 ---
 
+
+8.
+
+Lagga quando apriamo una tab mentre cerca, fai in modo tale che si fixa
+
 ## Decisions to take (with recommendation)
 
 | Question | Recommendation | Why |
 |---|---|---|
 | IMAP mail not stored offline: download it while indexing? | **Yes, index it**, throttled, newest first. On a read error, mark it "not indexed, retry later" | The live search already downloads it. An index that skipped it would find *less* than today |
 | Gmail "All Mail": index it? | **Yes** | Archived Gmail mail exists *only* there, and copies are deduplicated by key anyway |
-| Encrypted text on disk? | **No** (option a) | It would defeat the encryption |
+| Encrypted text on disk? | ✔️ **Yes**, decided on 2026-12-01 (was: No, option a) | Decrypted once instead of every session, as OmniSearch does. The decrypted text is readable in the profile until **Delete index** or uninstall |
 | Minimum Thunderbird version | **Keep 128.0.1** | The text index needs nothing newer; semantic features check for support at runtime |
 | Semantic scope | **Last 2 years** by default, if step 7 goes ahead | Caps the 21–67 h CPU cost |
 

@@ -52,7 +52,13 @@
   </aside>
 
   <form id="form">
-    <input id="query" type="search" placeholder='Words to find in subject and body, "exact phrase" in quotes' required autofocus>
+    <input id="query" type="search" required autofocus
+           placeholder='Words to find, "exact phrase", from: to: after: has:attachment…'
+           title='Words and "exact phrases" are searched in subject and body. Filters:
+from:name  to:name (To, Cc or Bcc)  cc:name  bcc:name  subject:word
+after:2024-03-01 (included)  before:2024-04-01 (excluded)  newer_than:7d (h, d, w, m, y)
+has:attachment  is:encrypted  in:Inbox (folder name)
+Values with spaces go in quotes: from:"Mario Rossi". A query can be filters only.'>
     <label><input id="caseSensitive" type="checkbox"> Case-sensitive</label>
     <label title="Search only encrypted (OpenPGP / S/MIME) messages, skipping all the others">
       <input id="encryptedOnly" type="checkbox"> Encrypted only</label>
@@ -68,11 +74,17 @@
     <button type="button" id="cancel" disabled>Cancel</button>
   </form>
 
+  <div id="chips" aria-live="polite"></div>
+
   <p id="index">
     <span id="indexStatus" aria-live="polite">Index: waiting for the background page…</span>
+    <span id="indexSize"></span>
     <button type="button" id="indexVerify" disabled
             title="Lists every folder again and compares it with the saved index. Messages the index missed, or kept after they were gone, are fixed and reported in the activity log. Also runs once a week.">
       Verify &amp; repair</button>
+    <button type="button" id="indexDelete" disabled
+            title="Deletes the saved index (list of messages and their text) and builds it again from scratch. Searches read the messages live until it is rebuilt.">
+      Delete index</button>
   </p>
 
   <progress id="progress" hidden></progress>
