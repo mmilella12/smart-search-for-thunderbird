@@ -269,6 +269,20 @@ Why bother at all: on long Italian documents, keyword search (BM25) beats GTE al
 
 Lagga quando apriamo una tab mentre cerca, fai in modo tale che si fixa
 
+
+
+9.
+
+
+Migliorare Listening, non su tutte ma da data attuale fino a che hai una mail
+
+
+10.
+
+
+Vedi altre cose
+
+
 ## Decisions to take (with recommendation)
 
 | Question | Recommendation | Why |
