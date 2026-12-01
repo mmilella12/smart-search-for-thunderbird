@@ -9,10 +9,14 @@ const MAX_FOLDER_NAMES = 3; // in the meta line of a result; the tooltip has all
 // localStorage: accounts excluded, Junk and Trash. The key keeps the add-on's
 // old name ("Exact Search") so that saved choices survive the rename.
 const SCOPE_KEY = "exactSearch.scope";
+// Before each search, the background page checks the folders changed since
+// the last check (TODO.md step 3). The search waits for it at most this long.
+const INDEX_CATCH_UP_BUDGET_MS = 1500;
 let controller = null;
 
 initLogPanel({ onInspect: inspectSelected });
 initScope();
+initIndex();
 
 // Anything unexpected in this page also goes to the log panel.
 window.addEventListener("error", (event) => log.error(`Unexpected error: ${event.message}`, {
@@ -37,6 +41,8 @@ $("form").addEventListener("submit", async (event) => {
   let found = 0;
   let last = null;
   try {
+    await catchUpIndex();
+    if (own !== controller) return;
     const stream = search({
       ...readOptions(),
       filters: { encryptedOnly: $("encryptedOnly").checked, ...readScope() },
@@ -106,6 +112,75 @@ async function inspectSelected() {
   } catch (error) {
     log.error(`Inspect failed: ${errorText(error)}`);
   }
+}
+
+/**
+ * The saved index is kept by the background page (lib/indexer.js). This page
+ * shows its status, offers Verify & repair, and shows the background page's
+ * index log entries in the activity log.
+ */
+function initIndex() {
+  // The background page sends the status right away, then every change.
+  const port = messenger.runtime.connect({ name: "smartSearch.page" });
+  port.onMessage.addListener((message) => {
+    if (message?.type === "smartSearch.indexStatus") showIndexStatus(message.status);
+    else if (message?.type === "smartSearch.log" && ["info", "warn", "error"].includes(message.level)) {
+      log[message.level](message.text, message.details);
+    }
+  });
+  $("indexVerify").addEventListener("click", async () => {
+    $("indexVerify").disabled = true;
+    try {
+      // The result is logged by the background page and shown in the status line.
+      await messenger.runtime.sendMessage({ type: "smartSearch.index.verify" });
+    } catch (error) {
+      log.error(`Verify & repair failed: ${errorText(error)}`);
+    } finally {
+      $("indexVerify").disabled = false;
+    }
+  });
+}
+
+/** Lets the background page check the folders changed since its last check, for a moment at most. */
+async function catchUpIndex() {
+  try {
+    await messenger.runtime.sendMessage({ type: "smartSearch.index.catchUp", budgetMs: INDEX_CATCH_UP_BUDGET_MS });
+  } catch {
+    // The background page is not ready: search anyway.
+  }
+}
+
+/** @param {import("../lib/indexer.js").IndexStatus} status */
+function showIndexStatus(status) {
+  if (!status) return;
+  const progress = status.foldersTotal ? ` ${count(status.foldersDone)} of ${count(status.foldersTotal)} folders` : "";
+  let text;
+  switch (status.state) {
+    case "starting":
+      text = "Index: starting…";
+      break;
+    case "building":
+      text = `Index: first build…${progress}, ${count(status.copies)} messages listed so far.`;
+      break;
+    case "updating":
+      text = `Index: checking for changes…${progress}.`;
+      break;
+    case "verifying":
+      text = `Index: Verify & repair running…${progress}.`;
+      break;
+    default: {
+      text = `Index: ${count(status.messages)} messages (${count(status.copies)} copies in ${count(status.folders)} folders).`;
+      const verified = status.lastVerify;
+      if (verified) {
+        text += ` Last Verify & repair ${formatDate(verified.time)}: `
+          + (verified.differences ? `${count(verified.differences)} differences fixed.` : "no differences.");
+        if (verified.errors) text += ` ${count(verified.errors)} folders could not be read (see the activity log).`;
+      }
+    }
+  }
+  if (status.error) text += ` Error: ${status.error}.`;
+  $("indexStatus").textContent = text;
+  $("indexVerify").disabled = ["starting", "building", "verifying"].includes(status.state);
 }
 
 /**

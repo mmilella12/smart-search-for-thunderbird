@@ -68,6 +68,13 @@
     <button type="button" id="cancel" disabled>Cancel</button>
   </form>
 
+  <p id="index">
+    <span id="indexStatus" aria-live="polite">Index: waiting for the background page…</span>
+    <button type="button" id="indexVerify" disabled
+            title="Lists every folder again and compares it with the saved index. Messages the index missed, or kept after they were gone, are fixed and reported in the activity log. Also runs once a week.">
+      Verify &amp; repair</button>
+  </p>
+
   <progress id="progress" hidden></progress>
   <p id="status" aria-live="polite"></p>
   <details id="undecrypted" hidden>

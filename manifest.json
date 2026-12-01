@@ -10,9 +10,10 @@
       "update_url": "https://raw.githubusercontent.com/mmilella12/thunderbird-smart-search/main/updates.json"
     }
   },
-  "permissions": ["messagesRead", "accountsRead"],
+  "permissions": ["messagesRead", "accountsRead", "unlimitedStorage"],
   "background": {
-    "scripts": ["background.js"]
+    "page": "background.html",
+    "persistent": true
   },
   "browser_action": {
     "default_title": "Smart Search"

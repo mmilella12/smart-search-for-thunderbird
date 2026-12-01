@@ -105,7 +105,8 @@ The first half of the index: store the *list* of messages, not their text yet. T
 
 ### Storage (IndexedDB, shared by the background page, the search tab and Workers)
 - ✅🔍 Add the `"unlimitedStorage"` permission: the data is never evicted, and it's wiped on uninstall. Don't use `storage.local`. Check whether it shows a permission prompt: if it does, existing users approve it once when they update.
-- Stores:
+  - **Added.** Still to check on the first update from the `.xpi`: whether Thunderbird asks to approve it.
+- Stores (**done**: `lib/index-db.js`, database `smart-search-index`, plus a `meta` store for `builtAt` and `lastVerify`):
 
 | Store | Key | Value |
 |---|---|---|
@@ -125,11 +126,30 @@ Updates are pull-based. Events are only hints, because they can lose mail (bug 1
 5. Every event also marks its folder **dirty**. Before each search, catch up the dirty folders (time-boxed to 1–2 s).
 6. ✅ **Verify & repair** (button + weekly): list everything again and diff it against `locations`. This is the only way to catch deletes and moves made while Thunderbird was closed, and back-dated mail: the stored date is the send date, and Thunderbird exposes no received date or IMAP UID.
 
+**Done** (`lib/indexer.js`, `background.js`; how it works: [DESCRIPTION.md, "The saved index"](DESCRIPTION.md#the-saved-index)). Beyond the plan:
+- Point 1 goes one step further: if the counts still differ after the 7-day window, the whole folder is listed again and compared. So deletions and back-dated mail are fixed at startup too, not only by Verify & repair. What only Verify & repair finds: folders renamed or deleted while Thunderbird was closed, and the rare case where a missed arrival and a missed deletion leave the count unchanged.
+- Dirty folders are also checked 30 s after the last event, not only before a search.
+- Each folder stores an `offset`: messages Thunderbird counts but the index can't hold as separate copies (no Message-ID, or the same one twice in one folder). Without it, those folders would be listed again at every check.
+- The search page shows the index status under the form, with the Verify & repair button; index log entries appear in its activity log.
+
+Found while testing in Thunderbird 161 (headless, throwaway profile):
+- 🔍→✔️ **An unreadable folder looks empty.** For a folder whose summary is out of date, `messages.query()` only logs `NS_MSG_ERROR_FOLDER_SUMMARY_OUT_OF_DATE` and returns **no messages**, and `getFolderInfo()` throws. Re-listing such a folder would have emptied its part of the index. Now a listing is trusted only if it returns about as many messages as Thunderbird counts; otherwise the folder is left as it is, a warning is logged once, and it's retried at the next check. Today's live search has the same blind spot (it silently skips those folders).
+- ✔️ **The folder tree can be empty when the background page starts.** Folders found later get the startup check one minute after startup. Verify & repair asks `folders.get()` before removing a folder that is missing from the tree, and the weekly run never starts during the first 10 minutes.
+- ✔️ **`messages.import()` fires no `onNewMailReceived`.** The count check caught the imported mail anyway. Events really are just hints.
+
+Tested: a fake Thunderbird with an in-memory IndexedDB, in 66 checks. They cover the first build (1500+ messages, several pages), every event, missed events, changes while closed (new, deleted, back-dated mail), a quiet restart (no listing at all), an unreadable folder, an empty folder tree, folders renamed or deleted, Gmail label copies and duplicate Message-IDs. The test harness is not in the repository. In real Thunderbird 161, real events (import, move, delete, flag change, copy), then a restart: "startup: 6 folders checked, 0 changed". Not tested yet: IMAP, Gmail, a large real profile, the search page itself.
+
 ### Opening a result in a later session
 The stored key is not a message id. Resolve it on click with `messages.query({folderId: accountId + ":/" + path, headerMessageId})`, which scans one folder only.
+- **Done:** `findMessage(location)` in `lib/indexer.js`, ready for step 4 (nothing opens saved results yet).
 
 ### Done when
 After a day of normal use (new mail, moves, deletes, a restart), Verify & repair finds **zero** differences.
+- **To run:** install the `.xpi` (a temporary add-on disappears at restart), use Thunderbird normally for a day including a restart, then press **Verify & repair** under the search form. The activity log says "no differences", or lists what was missing with examples. Note the result here:
+
+  | Date | Mailbox | Folders | Copies | Differences | Notes |
+  |---|---|---|---|---|---|
+  | | | | | | |
 
 ---
 
@@ -139,29 +159,25 @@ Store the extracted subject and body of each message and search that copy. It st
 
 ### Encrypted mail
 - ✅ **(a) Plain mail on disk, encrypted mail in memory only** (a `Map` for the current session). Encrypted mail is re-decrypted once per session, about 1–2 % of all mail. Saving decrypted text to disk would defeat the encryption.
-- 🟡 (b) An opt-in "also save encrypted text to disk", as OmniSearch has. Later, and only if someone asks for it.
-- ❌ (c) Encrypting the cache with a passphrase entered every session: too much complexity for the gain.
+- ✅  also save encrypted text to disk, as OmniSearch has. 
 
 ### Initial build (resumable)
 - Newest first. The stored keys are the checkpoint: after a restart, skip keys already in `texts`.
 - Same reading as today: `getFull({decrypt: false})`, then a second read with `decrypt: true` only when needed.
-- 4–8 reads in flight (the value from step 1.4), only while the computer is idle (`idle` API).
+- 4–8 reads in flight (the value from step 1.4), for both Object and BODY we want it at THE STARTUP OF THE APP after 30 seconds + A DIFFERENTIAL UPDATE WHEN THE SEARCH IS REQUESTED.
 - `extractorVersion`: when a change to `body.js` changes the extracted text, re-extract in the background.
 
 ### Search
 - ✅ **Hybrid while building:** the cache for indexed mail, plus today's live `getFull()` for the rest. Users never wait for the index, and today's code becomes the fallback.
 - ✅ Keep the `search()` generator contract with the UI unchanged. Only the read step changes (getFull → cache).
 - ✅ A Worker streams `texts` (paginated `getAll`) and runs the matchers. Don't hold all the text in RAM: 250 M characters take 250–500 MB of heap.
-- 🟡 Faster whole-word search: a literal search plus a boundary check at each hit (239 ms vs 3.1 s with a lookbehind regex).
+- ✅ Faster whole-word search: a literal search plus a boundary check at each hit (239 ms vs 3.1 s with a lookbehind regex).
 
 ### Message-ID collisions
 Two copies can share a Message-ID but differ in size (resent list mail, clients reusing IDs). Store them as separate entries (key + size suffix) instead of merging them. Today's duplicate-skipping has the same blind spot.
 
 ### UI
 A status line ("N not yet indexed"), "Verify & repair", "Delete index", and the index size.
-
-### Done when
-100k messages are searched in < 2 s, and on 20 test queries the cached search returns **exactly** the same results as the live search. Today's code serves as the reference.
 
 ---
 

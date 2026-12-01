@@ -4,6 +4,7 @@ A minimal skeleton of a Thunderbird extension that searches text directly inside
 
 ## Current state
 - **Works:** one or more words (or `"exact phrases"` in quotes) are searched in the **subject and body** of every message, including **encrypted (OpenPGP / S/MIME) messages**. All words must appear, each in the subject or the body. Messages are searched **newest first**, so results come in reverse chronological order. "Encrypted only" restricts the search to encrypted messages. Junk and Trash are skipped unless asked, accounts can be excluded (Accounts menu), and a message stored in several folders (Gmail labels) is read once and shown once, with all its folders. Results show subject, sender, date, folders and highlighted snippets, with a progress bar (exact total from the folder counts) and Cancel.
+- **Saved index (first half, [TODO.md](TODO.md) step 3):** the background page keeps a saved list of every message (its headers and the folders holding a copy) that updates itself. The search does not use it yet: step 4 adds the text. See [The saved index](#the-saved-index).
 - **Not done yet:** picking single folders, fuzzy search.
 
 ## Encrypted email
@@ -40,11 +41,25 @@ Every search ends with a **Timing** entry, for comparing searches, mailboxes and
 
 The add-on page runs in its own process, but Thunderbird downloads, parses and decrypts the messages for `getFull()` on its main thread, the one that also draws its window. So many reads in flight can make Thunderbird stutter without making the search faster.
 
+## The saved index
+The background page (persistent MV2: Thunderbird never stops it) keeps a saved list of every message in IndexedDB, inside the Thunderbird profile. It is wiped when the add-on is uninstalled, and never evicted (`unlimitedStorage`). For now it holds headers only: date, sender, recipients, subject, size, flags, and every folder that holds a copy. The text comes in step 4.
+- **Keys.** A message is `accountId \0 headerMessageId`; each copy is `accountId \0 folderPath \0 headerMessageId` (Gmail labels and Sent + Inbox make several copies of one message). `MessageHeader.id` and `MailFolder.id` are never stored: the first restarts at 1 every session, the second changes when a folder is renamed or moved. A message without a Message-ID can't be keyed and is skipped (Thunderbird normally gives such messages an `md5:` id).
+- **First build.** At the first start, every folder is listed (pages of 1000) and saved. Saved searches, tags and unified folders are skipped; Junk, Trash and Gmail's All Mail are included. An interrupted build resumes: folders already listed are only checked.
+- **Staying up to date.** Thunderbird's events can lose messages (bug 1850289), so they are only a fast path and every folder is checked against Thunderbird's own message count (`folders.getFolderInfo()`):
+  - at startup, every folder. If its count differs from the one saved, the mail of the last 7 days (before the newest saved date) is listed and the missing copies added. If the counts still differ, the whole folder is listed again and compared: that also finds deletions, moves and mail with an older date;
+  - events (new, moved, copied, deleted mail; flag changes; folders created, renamed, moved, deleted; accounts) are applied at once and mark their folder "dirty". Flag changes only update the flags;
+  - dirty folders get the same check 30 s after the last event, and before each search (the search waits for it at most 1.5 s);
+  - one minute after startup, folders that were not in Thunderbird's folder tree yet get the startup check too.
+- **Verify & repair** (button under the search form, and once a week, never during startup) lists every folder again and makes the index match it. What it fixes is mail the updates missed, so after normal use it should find no differences; it reports the ones it finds in the activity log, with a few examples. It also removes folders that no longer exist (renamed or deleted while Thunderbird was closed), after asking Thunderbird whether each one is really gone.
+- **When Thunderbird can't read a folder** (its summary file is out of date), `messages.query()` does not fail: it logs `NS_MSG_ERROR_FOLDER_SUMMARY_OUT_OF_DATE` and returns no messages, and `getFolderInfo()` fails. The index then leaves that folder as it is, warns once in the log, and tries again at the next check. A listing that returns clearly fewer messages than Thunderbird counts is treated the same way, so a folder that is momentarily unreadable never empties the index. Opening the folder in Thunderbird rebuilds its summary. (Today's live search silently skips such folders too.)
+- **The log.** Index entries start with "Index:". They go to the background page's console (`about:debugging` → Inspect on the add-on) and to the activity log of any open search page.
+
 ## Layout
 ```
 Hack-week/
 ├── manifest.json        extension configuration
-├── background.js        opens the search page
+├── background.html      the background page (loads background.js as a module)
+├── background.js        opens the search page; runs the saved index
 ├── updates.json         created by CI: tells Thunderbird the latest version
 ├── scripts/
 │   ├── build.py         builds the .xpi and updates.json into dist/
@@ -60,6 +75,8 @@ Hack-week/
     ├── matchers.js
     ├── body.js
     ├── search.js
+    ├── index-db.js      the saved index in IndexedDB (stores, keys, reads and writes)
+    ├── indexer.js       keeps the saved index up to date (background page)
     └── log.js           activity log shared by the engine and the panel
 ```
 
@@ -67,15 +84,18 @@ Hack-week/
 
 ### `manifest.json`
 Tells Thunderbird what the extension is.
-- `permissions`: `messagesRead` to read messages, `accountsRead` to read accounts and folders.
+- `permissions`: `messagesRead` to read messages, `accountsRead` to read accounts and folders, `unlimitedStorage` so that the saved index is never evicted (a permission with no install prompt, as far as we know: check it on the next update).
 - `browser_action`: the toolbar button.
-- `background`: the always-running script (`background.js`).
+- `background`: the always-running page `background.html` (`persistent: true`), which loads `background.js` as an ES module so it can import `lib/indexer.js`.
 - `strict_min_version: 128.0.1`: minimum Thunderbird version. Decrypting in `messages.getFull()` needs Thunderbird 125+, and 128 is the matching ESR; `messages.query()` accepts a list of folders from 128.0.1. To switch to `manifest_version: 3`, rename `browser_action` to `action`, in both `manifest.json` and `background.js`.
 - `id`: the extension's identifier. **Never change it** after the first install: Thunderbird matches updates by this ID.
 - `update_url`: where Thunderbird checks for new versions (`updates.json` on the `main` branch). See [Automatic updates](#automatic-updates).
 
-### `background.js` (complete)
-When the button is clicked, opens `search/search.html` in a new tab. Nothing to do here.
+### `background.html` and `background.js`
+- When the button is clicked, opens `search/search.html` in a new tab.
+- Creates the indexer (`lib/indexer.js`), registers its event listeners **first** (Thunderbird does not replay events fired before the listeners exist), then starts it.
+- Open search pages connect a port named `smartSearch.page`; through it they get the index status (`smartSearch.indexStatus`) and the index log entries (`smartSearch.log`). Ports rather than `runtime.sendMessage()`, which logs an error in the console whenever no page is open.
+- Answers two requests from the search page (`runtime.sendMessage`): `smartSearch.index.catchUp` (check the dirty folders, waiting at most `budgetMs`) and `smartSearch.index.verify` (Verify & repair, answered with its result).
 
 ### `search/search.html` (Person B)
 The search page. It contains:
@@ -84,6 +104,7 @@ The search page. It contains:
 - the `#encryptedOnly` checkbox (search only encrypted messages);
 - the `#scope` dropdown ("Accounts ▾", a `<details>`): one checkbox per account in `#accountList` and `#includeJunkTrash`;
 - the Search and `#cancel` buttons;
+- the index line `#index`: the status of the saved index (`#indexStatus`) and the `#indexVerify` button (Verify & repair);
 - the `#progress` bar, the status paragraph `#status` and the results list `#results`.
 
 The engine also supports whole-word and regex modes, "any word", and sender / subject / date / attachment filters; the page does not show them.
@@ -101,6 +122,7 @@ Connects the form to the search engine.
 - `renderResult()` shows the subject (🔒 for decrypted messages) and sender, date and folders (the first 3, all of them in the tooltip), plus the snippets with `<mark>` around the matched text. Clicking a result (or pressing Enter) opens the message with `messenger.messageDisplay.open()`.
 - Progress bar and status line from `onProgress` ("Listing messages… N of M" while Thunderbird lists them, then "Searching…" with the duplicate copies skipped), with live counts of encrypted messages decrypted / not decrypted. At the end, `#undecrypted` lists the encrypted messages that could not be decrypted (clickable), with the reason and what to check.
 - `inspectSelected()` gets the messages selected in Thunderbird's mail tab (`mailTabs.getSelectedMessages()`) and passes them to `inspectMessage()`.
+- `initIndex()` connects to the background page: `showIndexStatus()` keeps the index line up to date (first build progress, counts, last Verify & repair), index log entries are added to the activity log, and the Verify & repair button asks the background page to run it. Before each search, `catchUpIndex()` lets the background page check the dirty folders (at most `INDEX_CATCH_UP_BUDGET_MS`, 1.5 s).
 - **TODO:** single folder picker → `filters.folderIds`.
 - **Security rule:** always use `textContent` or `createElement`, **never** `innerHTML` with text coming from emails.
 
@@ -120,6 +142,15 @@ Decides whether and where a text matches the query.
 - `extractText(fullMessage)` takes the result of `messenger.messages.getFull()` and returns the body text. It walks all nested `parts` and skips attachments. In `multipart/alternative` it prefers `text/plain` and otherwise converts `text/html` to text (`messengerUtilities.convertToPlainText()` when available, otherwise a `DOMParser` fallback).
 - `extractSubject(fullMessage, headerSubject)` returns the real subject, including the protected subject of encrypted messages (see [Encrypted email](#encrypted-email)).
 - `describeStructure(fullMessage)` returns a readable outline of the MIME tree for the log, marking the parts the search reads.
+
+### `lib/index-db.js` (Person A)
+The saved index in IndexedDB (database `smart-search-index`, see [The saved index](#the-saved-index)). Stores: `messages` (key `accountId \0 headerMessageId`), `locations` (one record per copy, key `accountId \0 folderPath \0 headerMessageId`, indexes `folder` and `message`), `folders` (per folder: Thunderbird's count at the last check, `offset`, date `watermark`, `complete`) and `meta` (`builtAt`, `lastVerify`).
+- `copyOf(messageHeader)` turns a MessageHeader into the record of one copy (or `null` without a Message-ID or folder).
+- `openIndex()` opens the database and returns the store, whose methods each run in their own transactions: `counts()`, `folders()`, `putFolder()`, `folderCopyKeys()`, `countFolderCopies()`, `locationFolders()`, `addCopies(copies, {refresh})` (only the copies not stored yet; with `refresh`, also updates changed flags), `removeCopies(keys)` (and each message whose last copy goes), `moveFolderTree()` (a folder renamed or moved, with its subfolders), `removeFolderTree()`, `removeAccount()`, `removeOrphanMessages()`, `getMeta()` / `setMeta()`.
+- `offset` is the number of messages Thunderbird counts in a folder but the index can't hold as separate copies: messages without a Message-ID, or the same Message-ID twice in one folder. A folder is up to date when its stored copies plus `offset` equal Thunderbird's count.
+
+### `lib/indexer.js` (Person A)
+Keeps the saved index up to date (see [The saved index](#the-saved-index)). `createIndexer({log, onStatus})` returns `listen()` (call first), `start()`, `catchUp({budgetMs})`, `verify()` and `status()`. Every change to the database runs in one queue, so a listing and an event never interleave. `findMessage(location)` finds a saved copy in Thunderbird again in a later session (`messages.query({folderId: accountId + ":/" + path, headerMessageId})`, one folder only), for opening the results of step 4.
 
 ### `lib/log.js` (Person A)
 - `log.info/warn/error(text, details)` add an entry. `log.encrypted(text, details)` adds the entry of one encrypted message checked; it is a warning when the message was not decrypted or has no text.
@@ -163,7 +194,8 @@ export async function* search({ onProgress }) {
 2. Click **Load Temporary Add-on…** and pick `manifest.json`.
 3. The "Smart Search" button appears in the toolbar. Clicking it opens the search page.
 4. After each code change, press **Reload** on the same page.
-5. To see errors, use **Inspect** on the debugging page.
+5. To see errors, use **Inspect** on the debugging page. The index works in the background page, so its entries are in that console (and in the activity log of an open search page). The saved index is under Inspect → Storage → IndexedDB → `smart-search-index`.
+6. A temporary add-on is removed when Thunderbird closes. To test what the index does across restarts (the startup check), install the `.xpi` instead.
 
 ## Automatic updates
 The extension updates itself. You install it once, and Thunderbird then installs every new version on its own.
