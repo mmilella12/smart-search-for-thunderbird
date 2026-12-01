@@ -124,3 +124,32 @@ Make it bug-proof (minimal)
 5. Store the variant (webgpu-fp16 or wasm-q8) in embedSpec. If it changes, re-embed in the background: fp16 and q8 vectors are slightly different.
 
 
+OTHER IMPROVEMENTS
+
+Implementation
+1. Opening a result in a later session: the stored key is not a message id. Use messages.query({folderId: [accountId + ":/" + path], headerMessageId}), which scans one folder only, or a key -> id map rebuilt at startup.
+2. Message-ID collisions: store size + date per copy. If two copies share a Message-ID but differ (resent list mail, clients reusing IDs), store the text per copy.
+3. Keep the search() generator contract with the UI unchanged: only the read step changes (getFull -> cache). The search tab asks the background page: "catch up now", "embed this query", "encrypted texts for this search".
+4. Model Worker: terminate it after indexing (WebAssembly memory never shrinks, the model takes ~0.7–1 GB). Sort batches by length (padding costs time).
+
+UI
+5. Status line ("N not yet indexed", "semantic: N of M"), a "Delete index" button, and the index size shown in the UI.
+
+Decisions to take
+6. IMAP mail not stored offline: download it while indexing, or index headers only? No API tells you whether a body is offline.
+7. Gmail "All Mail": index it, or skip it as a duplicate source?
+8. Semantic index scope: all mail, or only the last N years?
+
+Measure first
+9. getFull speed at 4 / 8 / 16 reads in flight; IndexedDB read speed and RAM for 100k records; extracted text size per message (average and p95).
+10. 50-query quality test on our own mail: exact vs GTE vs Both, 768 vs 256 dims, gte vs the lighter model.
+11. 1-hour test of browser.trial.ml (Firefox's built-in ML engine). If it works in Thunderbird it is multi-threaded, so a much faster CPU path.
+
+Order of work (INDEX.MD §6)
+12. Phase 0 measure (~1 d) -> Phase 1 text index (4–6 d; done when 100k mails search in < 2 s with no mail missed) -> Phase 2 ML spike (1–2 d) -> Phase 3 semantic (5–8 d).
+
+Notes
+13. Why both indexes: on long Italian documents keyword search (BM25) beats GTE alone (70.9 vs 66.7); across languages GTE wins (69.0 vs 31.5).
+14. To verify: DESCRIPTION.md is probably wrong about messages.query({body/fullText}). It doesn't read Thunderbird's database: it re-reads and decrypts every message. If confirmed, fix the text.
+
+
