@@ -52,7 +52,7 @@
   </aside>
 
   <form id="form">
-    <input id="query" type="search" required autofocus
+    <input id="query" type="search" autofocus
            placeholder='Words to find, "exact phrase", from: to: after: has:attachment…'
            title='Words and "exact phrases" are searched in subject and body. Filters:
 from:name  to:name (To, Cc or Bcc)  cc:name  bcc:name  subject:word
@@ -60,6 +60,13 @@ after:2024-03-01 (included)  before:2024-04-01 (excluded)  newer_than:7d (h, d, 
 has:attachment  is:encrypted  in:Inbox (folder name)
 Values with spaces go in quotes: from:"Mario Rossi". A query can be filters only.'>
     <label><input id="caseSensitive" type="checkbox"> Case-sensitive</label>
+    <span id="matchMode" role="radiogroup" aria-label="Match">
+      Match:
+      <label title='Parts of words too: NSS also finds "OpenSSL" and "libnss3"'>
+        <input type="radio" name="mode" value="substring"> Substring</label>
+      <label title='Whole words only: NSS finds "nss" and "NSS." but not "OpenSSL" or "libnss3". Also applies to subject:'>
+        <input type="radio" name="mode" value="word" checked> Whole words</label>
+    </span>
     <label title="Search only encrypted (OpenPGP / S/MIME) messages, skipping all the others">
       <input id="encryptedOnly" type="checkbox"> Encrypted only</label>
     <details id="scope">
@@ -72,6 +79,13 @@ Values with spaces go in quotes: from:"Mario Rossi". A query can be filters only
     </details>
     <button type="submit">Search</button>
     <button type="button" id="cancel" disabled>Cancel</button>
+    <div id="pageFilters">
+      <label title="Search only this folder (not the folders inside it). The accounts chosen and Junk/Trash then don't apply.">
+        Folder <select id="folder"><option value="">All folders</option></select></label>
+      <label title="Only mail sent on this day or later">From <input id="fromDate" type="date"></label>
+      <label title="Only mail sent on this day or earlier">To <input id="toDate" type="date"></label>
+      <button type="button" id="clearFilters" title="Back to all folders and all dates">Clear</button>
+    </div>
   </form>
 
   <div id="chips" aria-live="polite"></div>

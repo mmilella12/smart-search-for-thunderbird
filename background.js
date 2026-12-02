@@ -52,8 +52,8 @@ messenger.browserAction.onClicked.addListener(() => {
 // Requests from the search page.
 messenger.runtime.onMessage.addListener((message) => {
   switch (message?.type) {
-    case "smartSearch.index.catchUp":
-      return indexer.catchUp({ budgetMs: message.budgetMs });
+    case "smartSearch.index.prepare":
+      return indexer.prepareSearch({ folders: message.folders ?? [], budgetMs: message.budgetMs });
     case "smartSearch.index.verify":
       return indexer.verify({ reason: "requested" }).then((result) => {
         texts.rescan("after Verify & repair");

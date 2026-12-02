@@ -1,6 +1,6 @@
 // Search page UI. Owner: Person B.
-import { inspectMessage, search } from "../lib/search.js";
-import { parseQuery } from "../lib/query.js";
+import { inspectMessage, resolveMessage, search } from "../lib/search.js";
+import { addDateRange, parseQuery } from "../lib/query.js";
 import { errorText, log } from "../lib/log.js";
 import { initLogPanel } from "./log-panel.js";
 
@@ -11,7 +11,8 @@ const MAX_FOLDER_NAMES = 3; // in the meta line of a result; the tooltip has all
 // old name ("Exact Search") so that saved choices survive the rename.
 const SCOPE_KEY = "exactSearch.scope";
 // Before each search, the background page checks the folders changed since
-// the last check (TODO.md step 3). The search waits for it at most this long.
+// the last check (TODO.md step 3) and the folders searched, to know whether
+// the saved index can give the candidates. The search waits for it at most this long.
 const INDEX_CATCH_UP_BUDGET_MS = 1500;
 const SIZE_REFRESH_MS = 10 * 1000; // the index size shown is read at most this often
 let controller = null;
@@ -19,6 +20,7 @@ let indexPort = null; // to the background page (initIndex)
 
 initLogPanel({ onInspect: inspectSelected });
 initScope();
+initFolders();
 initIndex();
 initChips();
 
@@ -53,12 +55,11 @@ $("form").addEventListener("submit", async (event) => {
   // The text index starts no new read while this runs: the search reads too.
   indexPort?.postMessage({ type: "smartSearch.searching", active: true });
   try {
-    await catchUpIndex();
-    if (own !== controller) return;
     const { query, mode, combine, caseSensitive, filters } = options;
     const stream = search({
       query, mode, combine, caseSensitive,
       filters: { ...filters, encryptedOnly: filters.encryptedOnly || $("encryptedOnly").checked, ...readScope() },
+      prepareIndex,
       signal: own.signal,
       onProgress: (progress) => {
         if (own !== controller) return;
@@ -169,13 +170,19 @@ function initIndex() {
   });
 }
 
-/** Lets the background page check the folders changed since its last check, for a moment at most. */
-async function catchUpIndex() {
-  try {
-    await messenger.runtime.sendMessage({ type: "smartSearch.index.catchUp", budgetMs: INDEX_CATCH_UP_BUDGET_MS });
-  } catch {
-    // The background page is not ready: search anyway.
-  }
+/**
+ * Asks the background page whether the saved index can give the candidates
+ * of these folders (lib/indexer.js, prepareSearch()): it first checks the
+ * folders changed since its last check, for a moment at most. search()
+ * uses Thunderbird's listing when the answer is no, or when there is none.
+ * @param {object[]} folders MailFolders searched
+ */
+function prepareIndex(folders) {
+  return messenger.runtime.sendMessage({
+    type: "smartSearch.index.prepare",
+    folders: folders.map(({ accountId, path }) => ({ accountId, path })),
+    budgetMs: INDEX_CATCH_UP_BUDGET_MS,
+  });
 }
 
 /**
@@ -290,13 +297,54 @@ function initChips() {
 }
 
 /**
- * The search box parsed (lib/query.js): the words to find and the filters.
- * The page offers exact substring matching with all words required. The
- * engine also has "word" and "regex" modes and combine: "any".
+ * The search box parsed (lib/query.js), with the filters chosen in the page:
+ * the date range (added to after: / before:) and the folder. The page offers
+ * the "word" (the default) and "substring" modes, with all words required:
+ * the engine also has "regex" and combine: "any".
  */
 function readOptions() {
   const { query, filters, problems } = parseQuery($("query").value);
-  return { query, filters, problems, mode: "substring", combine: "all", caseSensitive: $("caseSensitive").checked };
+  problems.push(...addDateRange(filters, { from: $("fromDate").value, to: $("toDate").value }));
+  if ($("folder").value) {
+    if (filters.inFolder) problems.push(`in:${filters.inFolder} and the Folder menu can't be used together: choose one`);
+    filters.folderIds = [$("folder").value];
+  }
+  const mode = document.querySelector('input[name="mode"]:checked')?.value ?? "word";
+  return { query, filters, problems, mode, combine: "all", caseSensitive: $("caseSensitive").checked };
+}
+
+/**
+ * Fills the Folder menu: every folder of every account, in folder-pane
+ * order (saved searches, tags and unified folders left out, as in the
+ * search). Not remembered between pages: folder ids change when a folder is
+ * renamed or moved.
+ */
+async function initFolders() {
+  const menu = $("folder");
+  try {
+    for (const account of await messenger.accounts.list(true)) {
+      const group = document.createElement("optgroup");
+      group.label = account.name;
+      const walk = (list, depth) => {
+        for (const folder of list ?? []) {
+          if (folder.isVirtual || folder.isTag || folder.isUnified) continue;
+          const option = new Option(`${"\u00a0\u00a0".repeat(depth)}${folder.name}`, folder.id);
+          option.title = folder.path;
+          group.append(option);
+          walk(folder.subFolders, depth + 1);
+        }
+      };
+      walk(account.rootFolder?.subFolders ?? account.folders, 0);
+      if (group.children.length) menu.append(group);
+    }
+  } catch (error) {
+    log.error(`Could not list the folders: ${errorText(error)}`);
+  }
+  $("clearFilters").addEventListener("click", () => {
+    menu.value = "";
+    $("fromDate").value = "";
+    $("toDate").value = "";
+  });
 }
 
 /**
@@ -423,7 +471,7 @@ function showUndecrypted(items) {
     li.tabIndex = 0;
     const meta = [message.author, formatDate(message.date), message.folder?.name].filter(Boolean).join(" · ");
     li.textContent = `${message.subject || "(no subject)"} — ${meta} — ${reason}`;
-    addOpenHandlers(li, message);
+    addOpenHandlers(li, message, [message.folder]);
     $("undecryptedList").append(li);
   }
   $("undecrypted").hidden = false;
@@ -461,16 +509,45 @@ function renderResult({ message, folders, subject, snippets, encrypted, decrypte
     appendSegments(p, snippet);
     li.append(p);
   }
-  addOpenHandlers(li, message);
+  addOpenHandlers(li, message, folders);
   return li;
 }
 
-function addOpenHandlers(element, message) {
-  const open = () => messenger.messageDisplay.open({ messageId: message.id });
+/**
+ * Opens the message on click or Enter. A message found through the index has
+ * no MessageHeader yet: it is looked up in Thunderbird first, in each folder
+ * holding a copy. If it is gone, the result says so.
+ * @param {HTMLElement} element
+ * @param {object} message MessageHeader, or a light message without `id` (lib/search.js)
+ * @param {object[]} folders MailFolders holding a copy
+ */
+function addOpenHandlers(element, message, folders) {
+  let header = message.id === undefined ? null : message;
+  const open = async () => {
+    try {
+      header ??= await resolveMessage(message, folders);
+      if (header) await messenger.messageDisplay.open({ messageId: header.id });
+    } catch (error) {
+      log.error(`Could not open "${message.subject}": ${errorText(error)}`);
+    }
+    if (!header) showGone(element);
+  };
   element.addEventListener("click", open);
   element.addEventListener("keydown", (event) => {
     if (event.key === "Enter") open();
   });
+}
+
+/** Marks a result whose message Thunderbird no longer has. */
+function showGone(element) {
+  let note = element.querySelector(".gone");
+  if (!note) {
+    note = document.createElement("div");
+    note.className = "gone";
+    element.append(note);
+  }
+  note.textContent = "Thunderbird no longer has this message here: it was deleted or moved since the search, or its folder"
+    + " must be rebuilt (open the folder in Thunderbird). Search again to find it where it is now.";
 }
 
 function appendSegments(parent, segments) {

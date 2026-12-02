@@ -113,7 +113,7 @@ Hack-week/
     ├── matchers.js      matching, snippets, matchText() (also runs in the Worker)
     ├── body.js          text, subject and attachments from the MIME tree
     ├── reader.js        reads one message (getFull, decryption) and extracts its text
-    ├── search.js        search(): listing, text index (Worker) + live reads
+    ├── search.js        search(): candidates (saved index or listing), text index (Worker) + live reads
     ├── text-search-worker.js  Worker: matches the saved texts
     ├── query.js         the query syntax (from: to: after: …)
     ├── index-db.js      the saved index in IndexedDB (stores, keys, reads and writes)
@@ -138,24 +138,26 @@ Tells Thunderbird what the extension is.
 - Creates the indexer (`lib/indexer.js`) and the text indexer (`lib/text-indexer.js`), registers the indexer's event listeners **first** (Thunderbird does not replay events fired before the listeners exist), then starts both. The indexer passes every copy it adds to the text indexer (`onAdded`).
 - Open search pages connect a port named `smartSearch.page`. Through it they get the index status (`smartSearch.indexStatus`: the list, with the text index in `status.text`) and the index log entries (`smartSearch.log`), and they say when a search starts and ends (`smartSearch.searching`: the text index pauses). Ports rather than `runtime.sendMessage()`, which logs an error in the console whenever no page is open.
 - Answers four requests from the search page (`runtime.sendMessage`):
-  - `smartSearch.index.catchUp`: check the dirty folders, waiting at most `budgetMs`;
+  - `smartSearch.index.prepare`: before a search, whether the saved index can give the candidates of the folders searched (`prepareSearch()`, waiting at most `budgetMs` for the dirty folders);
   - `smartSearch.index.verify`: Verify & repair, answered with its result; the text index then lists again;
   - `smartSearch.index.delete`: Delete index;
   - `smartSearch.texts.store`: texts a search read live, to save.
 
 ### `search/search.html` (Person B)
 The search page. It contains:
-- the text field `#query` (words, `"exact phrases"` in quotes, and [filters](#query-syntax); all the words must appear, matched as exact substrings), with the chips row `#chips` under the form;
+- the text field `#query` (words, `"exact phrases"` in quotes, and [filters](#query-syntax); all the words must appear), with the chips row `#chips` under the form;
 - the `#caseSensitive` checkbox;
+- the Match radio buttons (`name="mode"`): **Whole words** (the default: `NSS` finds "nss" and "NSS." but not "OpenSSL") or **Substring** (`NSS` also finds "OpenSSL" and "libnss3"). `subject:` follows the same mode; `from:` `to:` `cc:` `bcc:` are always substrings;
 - the `#encryptedOnly` checkbox (search only encrypted messages);
 - the `#scope` dropdown ("Accounts ▾", a `<details>`): one checkbox per account in `#accountList` and `#includeJunkTrash`;
 - the Search and `#cancel` buttons;
+- the `#pageFilters` row: the `#folder` menu (one folder only, not its subfolders; the accounts chosen and Junk/Trash then don't apply), the `#fromDate` / `#toDate` fields (both days included) and `#clearFilters`;
 - the index line `#index`: the status of the saved index and of the text index (`#indexStatus`), the size on disk (`#indexSize`), and the `#indexVerify` (Verify & repair) and `#indexDelete` (Delete index) buttons;
 - the `#progress` bar, the status paragraph `#status` and the results list `#results`.
 
-The engine also supports whole-word and regex modes and "any word"; the page does not show them. The filters are typed in the search box.
+The engine also supports a regex mode and "any word"; the page does not show them. The other filters are typed in the search box.
 
-**TODO:** add the "fuzzy" option (phase 2) and picking single folders.
+**TODO:** add the "fuzzy" option (phase 2).
 
 ### `search/search.css` (Person B)
 Form layout, results list, `<mark>` highlight, and a dark theme through `prefers-color-scheme`.
@@ -163,13 +165,13 @@ Form layout, results list, `<mark>` highlight, and a dark theme through `prefers
 ### `search/search.js` (Person B)
 Connects the form to the search engine.
 - On submit, calls `search()` and adds each result as it arrives. Results arrive in the order their reads finish, so `insertResult()` puts each one at its `rank`: the list stays newest first. A new search or the Cancel button stops the running one (`AbortController`).
-- `readOptions()` parses the search box with `parseQuery()` (`lib/query.js`) and reads the case-sensitive checkbox (mode `substring`, combine `all`). The encrypted-only checkbox is combined with `is:encrypted`. If the parser reports problems, nothing is searched and the status line says why. `initChips()` shows the chips while typing.
+- `readOptions()` parses the search box with `parseQuery()` (`lib/query.js`) and reads the case-sensitive checkbox and the Match mode (`word` or `substring`; combine `all`). It adds the date fields with `addDateRange()` (with `after:` / `before:` too, the narrower range applies) and the folder menu as `filters.folderIds` (with `in:` too, it is a problem). The encrypted-only checkbox is combined with `is:encrypted`. If there are problems, nothing is searched and the status line says why. `initChips()` shows the chips while typing.
+- `initFolders()` fills the folder menu from `accounts.list(true)` (one group per account, folder-pane order, no saved searches).
 - `initScope()` fills the Accounts dropdown from `accounts.list()` and restores the choices from `localStorage` (no extra permission); `readScope()` gives `filters.excludeAccountIds` and `filters.includeJunkTrash`.
-- `renderResult()` shows the subject (🔒 for decrypted messages) and sender, date and folders (the first 3, all of them in the tooltip), plus the snippets with `<mark>` around the matched text. Clicking a result (or pressing Enter) opens the message with `messenger.messageDisplay.open()`.
+- `renderResult()` shows the subject (🔒 for decrypted messages) and sender, date and folders (the first 3, all of them in the tooltip), plus the snippets with `<mark>` around the matched text. Clicking a result (or pressing Enter) opens the message with `messenger.messageDisplay.open()`. A result found through the saved index has no MessageHeader: `resolveMessage()` looks it up first, in each folder holding a copy; if it is gone, the result says so.
 - Progress bar and status line from `onProgress` ("Listing messages… N of M" while Thunderbird lists them, then "Searching… N of M messages checked (K from the text index)" with the duplicate copies skipped), with live counts of encrypted messages decrypted / not decrypted. At the end, `#undecrypted` lists the encrypted messages that could not be decrypted (clickable), with the reason and what to check.
 - `inspectSelected()` gets the messages selected in Thunderbird's mail tab (`mailTabs.getSelectedMessages()`) and passes them to `inspectMessage()`.
-- `initIndex()` connects to the background page: `showIndexStatus()` keeps the index line up to date (first build progress, counts, last Verify & repair, text index, size on disk), index log entries are added to the activity log, and the Verify & repair and Delete index buttons ask the background page to run them. Before each search, `catchUpIndex()` lets the background page check the dirty folders (at most `INDEX_CATCH_UP_BUDGET_MS`, 1.5 s). The port also tells the background page when a search starts and ends.
-- **TODO:** single folder picker → `filters.folderIds`.
+- `initIndex()` connects to the background page: `showIndexStatus()` keeps the index line up to date (first build progress, counts, last Verify & repair, text index, size on disk), index log entries are added to the activity log, and the Verify & repair and Delete index buttons ask the background page to run them. Each search gets `prepareIndex()`, which asks the background page (`smartSearch.index.prepare`) whether the saved index can give the candidates; the background page first checks the dirty folders (at most `INDEX_CATCH_UP_BUDGET_MS`, 1.5 s). The port also tells the background page when a search starts and ends.
 - **Security rule:** always use `textContent` or `createElement`, **never** `innerHTML` with text coming from emails.
 
 ### `search/log-panel.js` (Person B)
@@ -219,10 +221,11 @@ A text exists only for a message in `messages`: texts are stored only for known 
 ### `lib/indexer.js` (Person A)
 Keeps the list of messages up to date (see [The saved index](#the-saved-index)). `createIndexer({log, onStatus, onAdded})` returns these methods:
 - `listen()` (call it first), `start()`, `catchUp({budgetMs})`;
+- `prepareSearch({folders, budgetMs})`: before a search, `{usable, reason, unreadable}`. Usable when the state is `ready`, `catchUp()` finishes within the budget, and every folder searched is indexed with stored copies + `offset` equal to Thunderbird's count (a folder that differs is marked dirty and caught up first) and holds no message without a Message-ID (`withoutMessageId` in its folders record; older records use `offset > 0` until the next listing). A folder Thunderbird can't count is used as stored (`unreadable`);
 - `verify()`, which also removes orphan texts;
 - `reset()` (Delete index: empties every store and builds again), `store()` and `status()`.
 
-`onAdded(messageHeaders)` receives the copies just added, for the text index. Every change to the database runs in one queue, so a listing and an event never interleave. `findMessage(location)` finds a saved copy in Thunderbird again in a later session (`messages.query({folderId: accountId + ":/" + path, headerMessageId})`, one folder only); nothing uses it yet, because results still come from Thunderbird's listing.
+`onAdded(messageHeaders)` receives the copies just added, for the text index. Every change to the database runs in one queue, so a listing and an event never interleave. `findMessage(location)` finds a saved copy in Thunderbird again (`messages.query({folderId, headerMessageId})`, one folder only; the copy of the same size is preferred). `resolveMessage()` in `lib/search.js` uses it for the candidates and results that come from the saved index.
 
 ### `lib/text-indexer.js` (Person A)
 Keeps the text index up to date (see [The text index](#the-text-index)). `createTextIndexer({log, store, onStatus})` returns these methods:
@@ -251,13 +254,13 @@ It reads the texts in pages of 400 (`textPage`), or by key (`getTexts`) when the
 - `log.entries()`, `log.clear()`, `log.subscribe(fn)` (called with each new entry, or `null` on clear). At most 20000 entries are kept.
 
 ### `lib/search.js` (Person A)
-- `search({query, mode, caseSensitive, combine, filters, signal, onProgress})` is an async generator: it yields matching messages one at a time so the UI can show them right away.
-  1. `listFolders()`: the folders of every account not excluded (`accounts.list()`), without saved searches and, unless `includeJunkTrash`, without Junk and Trash and the folders inside them; with `inFolder`, only the folders it names; archive folders (Gmail's "All Mail") last;
-  2. `messages.query()` with that folder list, the date filters and pages of 1000 messages (`messagesPerPage`), then the pages with `continueList()` (`abortList()` if stopped early). Meanwhile `countMessages()` sums `folders.getFolderInfo().totalMessageCount` (cached counters) so the progress bar knows the total;
-  3. the sender and recipient filters on the message header (`from`, `to` = To/Cc/Bcc, `cc`, `bcc`), and duplicates: copies with the same key (account, Message-ID, size) are checked once, and the result lists all their folders;
+- `search({query, mode, caseSensitive, combine, filters, prepareIndex, signal, onProgress})` is an async generator: it yields matching messages one at a time so the UI can show them right away.
+  1. `listFolders()`: the folders of every account not excluded (`accounts.list()`), without saved searches and, unless `includeJunkTrash`, without Junk and Trash and the folders inside them; with `inFolder`, only the folders it names; with `folderIds`, exactly those (`folders.get()`); archive folders (Gmail's "All Mail") last;
+  2. the candidates. **From the saved index** (`listCandidatesFromIndex()`) when `prepareIndex(folders)` answers `usable`: the copies of those folders (`folderLocations()`), filtered by date, then their messages records (`getMessages()`). Each candidate gets a light `message` (the header fields, the MailFolder of its first copy, no `id`). The candidates without a saved text must be read live, so they need a MessageHeader: `planLookups()` plans one query per folder over their dates, split into several ranges where the copies in a gap would cost more to return than another query (one old undecryptable message and today's new mail make two small queries, not one over the whole folder), and `lookUpCandidates()` runs them; a candidate not found keeps its light message and is looked up again when it is read. Thunderbird's query checks every message of a folder whatever the criteria, so a lookup per message would cost a folder scan each (29 ms in a folder of 4000, measured). The index knows how many copies each range holds, so the cost is estimated in advance (`QUERY_MS`, `SCAN_MS_PER_MESSAGE`, `LIST_MS_PER_MESSAGE`, measured in Thunderbird 140); when it exceeds the listing's (e.g. while the text index is still building), or the index can't be read, it falls back. **Otherwise from Thunderbird's listing**: `messages.query()` with that folder list, the date filters (a second wider) and pages of 1000 messages (`messagesPerPage`), then the pages with `continueList()` (`abortList()` if stopped early). Meanwhile `countMessages()` sums `folders.getFolderInfo().totalMessageCount` (cached counters) so the progress bar knows the total. The log says which path was taken and why;
+  3. the date (`fromDate` included, `toDate` excluded), sender and recipient filters on the header fields (`from`, `to` = To/Cc/Bcc, `cc`, `bcc`), the same for both paths, and duplicates: copies with the same key (account, Message-ID, size) are checked once, and the result lists all their folders;
   4. the whole list is sorted **newest first** (Thunderbird lists folder by folder and has no sort option, so no message is read before the list is complete);
-  5. `checkCandidates()` starts the Worker (`searchIndex()`) on the candidates. The ones without a saved text (and, if the Worker fails, every one it has not checked) go to `createReadPool()`, which keeps 16 reads running with `analyzeMessage()` (`lib/reader.js`: `getFull(id, {decrypt: false})`, then `{decrypt: true}` only for encrypted messages). The texts read live are sent to the background page (`createTextUpload()`). Results are yielded as they are checked, with their `rank` in the newest-first list;
-  6. `matchText()`: the encrypted-only filter (only possible after reading), each term in the subject and in the body, the subject filter and the has-attachment filter;
+  5. `checkCandidates()` starts the Worker (`searchIndex()`) on the candidates. The ones without a saved text (and, if the Worker fails, every one it has not checked) go to `createReadPool()`, which keeps 16 reads running: a candidate from the saved index is first looked up with `resolveMessage()` (gone: counted as an error and logged), then read with `analyzeMessage()` (`lib/reader.js`: `getFull(id, {decrypt: false})`, then `{decrypt: true}` only for encrypted messages). The texts read live are sent to the background page (`createTextUpload()`). Results are yielded as they are checked, with their `rank` in the newest-first list;
+  6. `matchText()`: the encrypted-only filter (only possible after reading), each term in the subject and in the body, the subject filter (`buildSubjectFilter()`: whole words in `word` mode, a substring otherwise) and the has-attachment filter;
   7. no new read starts once `signal` is aborted, and the Worker is stopped;
   8. logs the start (with the folders searched), each page listed, how many messages are in the text index, each encrypted message read live (with what was read), errors, and two entries at the end: a summary (time, from the index / read live, duplicates, second reads) and the [timing](#timing-in-the-log) of each phase.
 - A query without terms is allowed when some filter is given; with neither, `search()` throws "Type at least one word".
@@ -271,7 +274,7 @@ export async function* search({ onProgress }) {
                      decrypted: 1, undecryptable: 0, errors: 0, notDecrypted: [] };
   onProgress?.(progress);
   yield {
-    message: { id: 1, subject: "...", author: "a@b.com", date: new Date() }, // MessageHeader
+    message: { id: 1, subject: "...", author: "a@b.com", date: new Date() }, // MessageHeader, or without `id` when found through the saved index (resolveMessage())
     folders: [{ name: "Inbox" }, { name: "All Mail" }], // every folder holding a copy (MailFolder)
     rank: 0, // position in the newest-first list (results arrive roughly in that order)
     encrypted: true, // the message is encrypted

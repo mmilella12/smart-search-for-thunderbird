@@ -38,6 +38,11 @@ body { font-family: sans-serif; margin: 1rem; }
 #form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 #query { flex: 1 1 24rem; padding: .35rem; }
 
+#matchMode { display: inline-flex; gap: .5rem; align-items: center; white-space: nowrap; }
+/* Folder and date range: a row of their own under the search box. */
+#pageFilters { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; font-size: .9em; }
+#folder { max-width: 22rem; }
+
 /* Accounts dropdown: a <details> whose panel floats under its button. */
 #scope { position: relative; }
 #scope summary {
@@ -78,6 +83,7 @@ body { font-family: sans-serif; margin: 1rem; }
 .lock { margin-right: .3rem; }
 .meta { color: var(--muted); font-size: .85em; margin: .15rem 0 .3rem; }
 .snippet { font-size: .9em; margin-top: .2rem; overflow-wrap: anywhere; }
+.gone { color: var(--warn); font-size: .85em; margin-top: .3rem; }
 mark { background: var(--mark); color: var(--mark-text); }
 
 #undecrypted { margin-bottom: 1rem; border: 1px solid var(--border); padding: .5rem; }
