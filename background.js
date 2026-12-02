@@ -19,10 +19,12 @@ const texts = createTextIndexer({ log, store: () => indexer.store(), onStatus: s
 const indexer = createIndexer({
   log,
   onStatus: () => {
-    texts.recount(); // removed messages take their texts with them
+    texts.updateCount(); // removed messages take their texts with them
     sendStatus();
   },
   onAdded: (messages) => texts.added(messages),
+  // An empty index (first run, Delete index): the texts are read while the list of messages is built.
+  onFirstBuild: () => texts.firstBuild(),
 });
 // First: Thunderbird does not replay events fired before the listeners exist.
 indexer.listen();

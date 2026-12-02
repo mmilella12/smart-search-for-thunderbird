@@ -59,7 +59,9 @@ The background page (persistent MV2: Thunderbird never stops it) keeps a saved l
 ## The text index
 The extracted subject and body of each message (the same text the live search reads, from `lib/reader.js`), saved in the `texts` store with the same key as the message. Each text also records whether the message was encrypted and decrypted, its number of attachments, and the extractor version.
 - **Encrypted mail** that Thunderbird decrypts is saved like plain mail: the decrypted text is on disk, in the profile, until **Delete index** or uninstall (decided in [TODO.md](TODO.md), step 4). Never saved: mail that could not be decrypted (the keys may be unlocked later, e.g. after the Primary Password is entered) and mail with only its headers downloaded. Both are read live at every search, as before.
-- **First pass:** 30 s after Thunderbird starts (and after the startup check of the list), every folder is listed, and the messages without a text are read, newest first, Junk and Trash last, 4 at a time. It resumes after a restart: the texts already saved are skipped.
+- **First build** (an empty index: first run, or Delete index): the texts are read **while the list of messages is built**, from the headers the list announces as it adds them (`onFirstBuild()` → `texts.firstBuild()`): no wait, and no second listing of every folder. The announced messages wait in a priority queue, Junk and Trash last, then newest first, so the order is newest first among the messages listed so far. Each message is read once, even when it is in several folders.
+- **Pass at startup** (an index already built): 30 s after Thunderbird starts (and after the startup check of the list), every folder is listed, and the messages without a text are read, newest first, Junk and Trash last. It also resumes an interrupted first build: the texts already saved are skipped.
+- **Reads at a time:** 4 while you use Thunderbird, 8 when it is idle or the screen is locked (no input for 60 s, `idle` permission, which asks for nothing at install or update). `getFull()` parses on Thunderbird's main thread, so more reads would gain little and make the window stutter.
 - **Differential updates:**
   - every copy the list adds (new mail, moves, the startup check, Verify & repair) is read before the rest, unless its message already has a text (a move, a Gmail label);
   - when you search, the dirty folders are checked first (as for the list), and the texts the search had to read live are sent to the background page and saved, so the next search finds them in the index;
@@ -210,16 +212,17 @@ The saved index in IndexedDB (database `smart-search-index`, version 2, see [The
 A text exists only for a message in `messages`: texts are stored only for known messages, and removed with them.
 - `keyOf(messageHeader)` is the message key of a MessageHeader (or `null`). `copyOf(messageHeader)` turns a MessageHeader into the record of one copy (or `null` without a Message-ID or folder).
 - `openIndex()` opens the database and returns the store (from the background page, the search page or the Worker). Its methods each run in their own transactions:
-  - `counts()` (messages, copies, folders, texts), `folders()`, `putFolder()`, `folderCopyKeys()`, `countFolderCopies()`, `locationFolders()`;
-  - `addCopies(copies, {refresh})`: only the copies not stored yet; with `refresh`, also updates changed flags;
-  - `removeCopies(keys)`: also each message whose last copy goes, with its text;
+  - `counts()`: the real count of messages, copies, folders and texts (`count()` reads every record, so it is called rarely: at startup, at the end of a build, of a text pass and of Verify & repair); `totals()`: the same numbers from memory, the last real count plus the changes each write made since (computed inside its own transaction), so the status line stays exact without counting;
+  - `folders()`, `putFolder()`, `folderCopyKeys()`, `countFolderCopies()`, `locationFolders()`;
+  - `addCopies(copies, {refresh, newFolder, knownMessages})`: only the copies not stored yet; with `refresh`, also updates changed flags. For the first build, `newFolder` (the folder has no stored copy) and `knownMessages` (the keys of the messages records, kept by a build from an empty store) skip the reads before the writes;
+  - `removeCopies(keys)`: also each message whose last copy goes, with its text (it returns how many texts went);
   - `moveFolderTree()` (a folder renamed or moved, with its subfolders), `removeFolderTree()`, `removeAccount()`, `removeOrphanMessages()`;
-  - texts: `textKeys()`, `staleTextKeys(version)`, `putTexts(records)` (returns the keys dropped because their message is unknown), `getTexts(keys)`, `textPage(afterKey, count)`, `removeOrphanTexts()`;
+  - texts: `textKeys()`, `staleTextKeys(version)`, `putTexts(records)` (returns how many texts are new and how many replaced, and the keys dropped because their message is unknown), `getTexts(keys)`, `textPage(afterKey, count)`, `removeOrphanTexts()`;
   - `clearAll()`, `getMeta()` / `setMeta()`.
 - `offset` is the number of messages Thunderbird counts in a folder but the index can't hold as separate copies: messages without a Message-ID, or the same Message-ID and size twice in one folder. A folder is up to date when its stored copies plus `offset` equal Thunderbird's count.
 
 ### `lib/indexer.js` (Person A)
-Keeps the list of messages up to date (see [The saved index](#the-saved-index)). `createIndexer({log, onStatus, onAdded})` returns these methods:
+Keeps the list of messages up to date (see [The saved index](#the-saved-index)). `createIndexer({log, onStatus, onAdded, onFirstBuild})` returns these methods (`onFirstBuild()` is called when a build starts from an empty index, before anything is added):
 - `listen()` (call it first), `start()`, `catchUp({budgetMs})`;
 - `prepareSearch({folders, budgetMs})`: before a search, `{usable, reason, unreadable}`. Usable when the state is `ready`, `catchUp()` finishes within the budget, and every folder searched is indexed with stored copies + `offset` equal to Thunderbird's count (a folder that differs is marked dirty and caught up first) and holds no message without a Message-ID (`withoutMessageId` in its folders record; older records use `offset > 0` until the next listing). A folder Thunderbird can't count is used as stored (`unreadable`);
 - `verify()`, which also removes orphan texts;
@@ -229,13 +232,14 @@ Keeps the list of messages up to date (see [The saved index](#the-saved-index)).
 
 ### `lib/text-indexer.js` (Person A)
 Keeps the text index up to date (see [The text index](#the-text-index)). `createTextIndexer({log, store, onStatus})` returns these methods:
-- `start({after})`: first pass 30 s from now, not before `after`;
-- `added(messageHeaders)`: new copies, read first;
+- `start({after})`: the pass at startup, 30 s from now, not before `after` (skipped when a first build was read as it was listed);
+- `firstBuild()`: the indexer starts a build from an empty index: the headers it announces are read as they come, and the pass ends when they are all read, without listing;
+- `added(messageHeaders)`: new copies, read first (during a first build: queued newest first);
 - `storeFromSearch(records)`: texts a search read live;
 - `setSearching(page, active)`: pauses while a search runs;
-- `rescan()`, `reset({after})` (Delete index), `recount()` and `status()`.
+- `rescan()`, `reset({after})` (Delete index), `updateCount()` (the number of texts, from the store's totals) and `status()`.
 
-It reads with `analyzeMessage()` (4 at a time) and writes in batches of 50 with `putTexts()`.
+It reads with `analyzeMessage()` (4 at a time, 8 while Thunderbird is idle: `idle.onStateChanged`) and writes in batches of 200 with `putTexts()`, one write after the other.
 
 ### `lib/text-search-worker.js` (Person A)
 The Worker started by `search()` for each search. It gets the candidates' keys in rank order and the search options. It answers in four messages:
