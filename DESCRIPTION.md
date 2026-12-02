@@ -22,7 +22,7 @@ So the extension loads every candidate message with `messages.getFull()` and mat
 - After the search, the page lists every encrypted message that could not be decrypted, with the reason. Click one to open it in Thunderbird and see the error there.
 
 ### Checking that encrypted mail is really read: the activity log
-The round button in the top right corner of the search page opens the **activity log**. Its badge counts the errors (red) and warnings (orange) of the current search. The log is cleared when a new search starts. Every entry is also written to the developer console (`about:debugging` → Inspect).
+The **Log** button at the right of the search page's toolbar opens the **activity log**. Its badge counts the errors (red) and warnings (orange) of the current search. The log is cleared when a new search starts. Every entry is also written to the developer console (`about:debugging` → Inspect).
 - **Tabs:** All, Errors, Warnings, **Encrypted**. The Encrypted tab has one entry per encrypted message checked: ✅ decrypted and text read, ⚠️ decrypted but **no text** found, 🔒 not decrypted. It has sub-filters (decrypted, decrypted with no text, not decrypted, no match), plus a free-text filter over everything.
 - **Each encrypted entry shows:**
   - the subject in Thunderbird's database (`...`) and the decrypted subject used for the search;
@@ -110,7 +110,7 @@ Hack-week/
 │   ├── search.html
 │   ├── search.css
 │   ├── search.js
-│   └── log-panel.js     activity log panel (button in the top right corner)
+│   └── log-panel.js     activity log panel (Log button in the toolbar)
 └── lib/                 search engine         (Person A, query.js: Person B)
     ├── matchers.js      matching, snippets, matchText() (also runs in the Worker)
     ├── body.js          text, subject and attachments from the MIME tree
@@ -146,28 +146,29 @@ Tells Thunderbird what the extension is.
   - `smartSearch.texts.store`: texts a search read live, to save.
 
 ### `search/search.html` (Person B)
-The search page. It contains:
-- the text field `#query` (words, `"exact phrases"` in quotes, and [filters](#query-syntax); all the words must appear), with the chips row `#chips` under the form;
-- the `#caseSensitive` checkbox;
-- the Match radio buttons (`name="mode"`): **Whole words** (the default: `NSS` finds "nss" and "NSS." but not "OpenSSL") or **Substring** (`NSS` also finds "OpenSSL" and "libnss3"). `subject:` follows the same mode; `from:` `to:` `cc:` `bcc:` are always substrings;
-- the `#encryptedOnly` checkbox (search only encrypted messages);
-- the `#scope` dropdown ("Accounts ▾", a `<details>`): one checkbox per account in `#accountList` and `#includeJunkTrash`;
-- the Search and `#cancel` buttons;
-- the `#pageFilters` row: the `#folder` menu (one folder only, not its subfolders; the accounts chosen and Junk/Trash then don't apply), the `#fromDate` / `#toDate` fields (both days included) and `#clearFilters`;
-- the index line `#index`: the status of the saved index and of the text index (`#indexStatus`), the size on disk (`#indexSize`), and the `#indexVerify` (Verify & repair) and `#indexDelete` (Delete index) buttons;
-- the `#progress` bar, the status paragraph `#status` and the results list `#results`.
+The search page, laid out like Thunderbird's own window. The form has `autocomplete="off"` (as does `#logFilter`): Thunderbird's native list of earlier entries shows a broken icon on macOS. It contains:
+- the **toolbar**: the search field `#query` (words, `"exact phrases"` in quotes, and [filters](#query-syntax); all the words must appear), the Search button, `#cancel` (shown only while a search runs) and, on the right, the Log button `#logButton`;
+- the **filter bar** `#pageFilters` (like Thunderbird's Quick Filter bar):
+  - the `#caseSensitive` and `#encryptedOnly` toggles (checkboxes drawn as buttons);
+  - the Match switch (`name="mode"` radio buttons): **Whole words** (the default: `NSS` finds "nss" and "NSS." but not "OpenSSL") or **Substring** (`NSS` also finds "OpenSSL" and "libnss3"). `subject:` follows the same mode; `from:` `to:` `cc:` `bcc:` are always substrings;
+  - the `#folder` menu (one folder only, not its subfolders; the accounts chosen and Junk/Trash then don't apply) and the `#scope` dropdown (a `<details>`: one checkbox per account in `#accountList`, and `#includeJunkTrash`);
+  - the From and To dates: day, month and year fields (`#fromDay` `#fromMonth` `#fromYear`, `#toDay` `#toMonth` `#toYear`), all optional, in the order of the system's date format. Each field filters on its own: with the year it is a real date (2024 alone = from 1 Jan 2024, or until 31 Dec 2024 for To; both days included); a month without the year is that month of every year; a day alone is that day of every month. `#dateHint` says what will be searched ("1 Jan 2024 – 31 Jul 2024", "every year, March – June") or, once a field is left, which value is wrong; then `#clearFilters`;
+  - the chips row `#chips` under it;
+- the thin `#progress` bar;
+- the results `#results`, as cards like the message list's cards view: sender and date, subject (with a lock icon for encrypted mail) and folders, then the snippets. `#undecrypted` lists the encrypted messages that could not be decrypted;
+- the **status bar**: the search status `#status`, and the index status (`#indexStatus`, the size on disk `#indexSize`, the `#indexVerify` and `#indexDelete` buttons). Long texts are cut; the tooltip has all of it.
 
 The engine also supports a regex mode and "any word"; the page does not show them. The other filters are typed in the search box.
 
 **TODO:** add the "fuzzy" option (phase 2).
 
 ### `search/search.css` (Person B)
-Form layout, results list, `<mark>` highlight, and a dark theme through `prefers-color-scheme`.
+Thunderbird's look: the colors, sizes and states are Thunderbird 140's design tokens (`--layout-background-*`, `--layout-color-*`, `--layout-border-*`, 3 px radius, the system accent `AccentColor`), with `light-dark()` for the dark theme and the system colors in high-contrast mode. System font (`font: message-box`); icons are inline 16 px SVGs, not emoji.
 
 ### `search/search.js` (Person B)
 Connects the form to the search engine.
 - On submit, calls `search()` and adds each result as it arrives. Results arrive in the order their reads finish, so `insertResult()` puts each one at its `rank`: the list stays newest first. A new search or the Cancel button stops the running one (`AbortController`).
-- `readOptions()` parses the search box with `parseQuery()` (`lib/query.js`) and reads the case-sensitive checkbox and the Match mode (`word` or `substring`; combine `all`). It adds the date fields with `addDateRange()` (with `after:` / `before:` too, the narrower range applies) and the folder menu as `filters.folderIds` (with `in:` too, it is a problem). The encrypted-only checkbox is combined with `is:encrypted`. If there are problems, nothing is searched and the status line says why. `initChips()` shows the chips while typing.
+- `readOptions()` parses the search box with `parseQuery()` (`lib/query.js`) and reads the case-sensitive checkbox and the Match mode (`word` or `substring`; combine `all`). It adds the six date fields with `addDateRange()`: real dates go to `fromDate` / `toDate` (with `after:` / `before:` too, the narrower range applies), parts without the year to `filters.dateParts` and the folder menu as `filters.folderIds` (with `in:` too, it is a problem). The encrypted-only checkbox is combined with `is:encrypted`. If there are problems, nothing is searched and the status line says why. `initChips()` shows the chips while typing.
 - `initFolders()` fills the folder menu from `accounts.list(true)` (one group per account, folder-pane order, no saved searches).
 - `initScope()` fills the Accounts dropdown from `accounts.list()` and restores the choices from `localStorage` (no extra permission); `readScope()` gives `filters.excludeAccountIds` and `filters.includeJunkTrash`.
 - `renderResult()` shows the subject (🔒 for decrypted messages) and sender, date and folders (the first 3, all of them in the tooltip), plus the snippets with `<mark>` around the matched text. Clicking a result (or pressing Enter) opens the message with `messenger.messageDisplay.open()`. A result found through the saved index has no MessageHeader: `resolveMessage()` looks it up first, in each folder holding a copy; if it is gone, the result says so.
@@ -253,6 +254,8 @@ It reads the texts in pages of 400 (`textPage`), or by key (`getTexts`) when the
 ### `lib/query.js` (Person B)
 `parseQuery(text, {now})` returns `{query, filters, chips, problems}`: the words and phrases to find, the filters for `search()`, one chip per filter understood (plus warnings and problems), and the reasons not to search. See [Query syntax](#query-syntax).
 
+`addDateRange(filters, {from, to})` adds the page's date fields (`{day, month, year}` per side, any of them empty) to those filters and returns the problems (a wrong value, a day its month doesn't have, From after To); `describeDateRange()` says in words what they will search, for the line next to them.
+
 ### `lib/log.js` (Person A)
 - `log.info/warn/error(text, details)` add an entry. `log.encrypted(text, details)` adds the entry of one encrypted message checked; it is a warning when the message was not decrypted or has no text.
 - `log.entries()`, `log.clear()`, `log.subscribe(fn)` (called with each new entry, or `null` on clear). At most 20000 entries are kept.
@@ -261,7 +264,7 @@ It reads the texts in pages of 400 (`textPage`), or by key (`getTexts`) when the
 - `search({query, mode, caseSensitive, combine, filters, prepareIndex, signal, onProgress})` is an async generator: it yields matching messages one at a time so the UI can show them right away.
   1. `listFolders()`: the folders of every account not excluded (`accounts.list()`), without saved searches and, unless `includeJunkTrash`, without Junk and Trash and the folders inside them; with `inFolder`, only the folders it names; with `folderIds`, exactly those (`folders.get()`); archive folders (Gmail's "All Mail") last;
   2. the candidates. **From the saved index** (`listCandidatesFromIndex()`) when `prepareIndex(folders)` answers `usable`: the copies of those folders (`folderLocations()`), filtered by date, then their messages records (`getMessages()`). Each candidate gets a light `message` (the header fields, the MailFolder of its first copy, no `id`). The candidates without a saved text must be read live, so they need a MessageHeader: `planLookups()` plans one query per folder over their dates, split into several ranges where the copies in a gap would cost more to return than another query (one old undecryptable message and today's new mail make two small queries, not one over the whole folder), and `lookUpCandidates()` runs them; a candidate not found keeps its light message and is looked up again when it is read. Thunderbird's query checks every message of a folder whatever the criteria, so a lookup per message would cost a folder scan each (29 ms in a folder of 4000, measured). The index knows how many copies each range holds, so the cost is estimated in advance (`QUERY_MS`, `SCAN_MS_PER_MESSAGE`, `LIST_MS_PER_MESSAGE`, measured in Thunderbird 140); when it exceeds the listing's (e.g. while the text index is still building), or the index can't be read, it falls back. **Otherwise from Thunderbird's listing**: `messages.query()` with that folder list, the date filters (a second wider) and pages of 1000 messages (`messagesPerPage`), then the pages with `continueList()` (`abortList()` if stopped early). Meanwhile `countMessages()` sums `folders.getFolderInfo().totalMessageCount` (cached counters) so the progress bar knows the total. The log says which path was taken and why;
-  3. the date (`fromDate` included, `toDate` excluded), sender and recipient filters on the header fields (`from`, `to` = To/Cc/Bcc, `cc`, `bcc`), the same for both paths, and duplicates: copies with the same key (account, Message-ID, size) are checked once, and the result lists all their folders;
+  3. the date (`fromDate` included, `toDate` excluded, and `dateParts`: a month and day of every year or a day of every month, in local time), sender and recipient filters on the header fields (`from`, `to` = To/Cc/Bcc, `cc`, `bcc`), the same for both paths, and duplicates: copies with the same key (account, Message-ID, size) are checked once, and the result lists all their folders;
   4. the whole list is sorted **newest first** (Thunderbird lists folder by folder and has no sort option, so no message is read before the list is complete);
   5. `checkCandidates()` starts the Worker (`searchIndex()`) on the candidates. The ones without a saved text (and, if the Worker fails, every one it has not checked) go to `createReadPool()`, which keeps 16 reads running: a candidate from the saved index is first looked up with `resolveMessage()` (gone: counted as an error and logged), then read with `analyzeMessage()` (`lib/reader.js`: `getFull(id, {decrypt: false})`, then `{decrypt: true}` only for encrypted messages). The texts read live are sent to the background page (`createTextUpload()`). Results are yielded as they are checked, with their `rank` in the newest-first list;
   6. `matchText()`: the encrypted-only filter (only possible after reading), each term in the subject and in the body, the subject filter (`buildSubjectFilter()`: whole words in `word` mode, a substring otherwise) and the has-attachment filter;

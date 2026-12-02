@@ -1,6 +1,6 @@
 // Search page UI. Owner: Person B.
 import { inspectMessage, resolveMessage, search } from "../lib/search.js";
-import { addDateRange, parseQuery } from "../lib/query.js";
+import { addDateRange, describeDateRange, parseQuery } from "../lib/query.js";
 import { errorText, log } from "../lib/log.js";
 import { initLogPanel } from "./log-panel.js";
 
@@ -15,12 +15,20 @@ const SCOPE_KEY = "exactSearch.scope";
 // the saved index can give the candidates. The search waits for it at most this long.
 const INDEX_CATCH_UP_BUDGET_MS = 1500;
 const SIZE_REFRESH_MS = 10 * 1000; // the index size shown is read at most this often
+const DATE_UNITS = ["day", "month", "year"]; // the page's date fields
+const SVG = "http://www.w3.org/2000/svg";
+// 16 px line icons, drawn like Thunderbird's (search.css: svg.icon).
+const ICONS = {
+  lock: [["rect", { x: 3, y: 7, width: 10, height: 7, rx: 1.5 }], ["path", { d: "M5.5 7V5a2.5 2.5 0 0 1 5 0v2" }]],
+  warning: [["path", { d: "M8 2.5 14.5 13.5h-13z" }], ["path", { d: "M8 6.5v3M8 11.5v.01" }]],
+};
 let controller = null;
 let indexPort = null; // to the background page (initIndex)
 
 initLogPanel({ onInspect: inspectSelected });
 initScope();
 initFolders();
+initDates();
 initIndex();
 initChips();
 
@@ -35,7 +43,8 @@ $("form").addEventListener("submit", async (event) => {
   const options = readOptions();
   if (options.problems.length) {
     // A filter that can't be used is not dropped silently: nothing is searched.
-    $("status").textContent = `Not searched: ${options.problems.join("; ")}.`;
+    showDateHint(true);
+    setStatus(`Not searched: ${options.problems.join("; ")}.`);
     return;
   }
   controller?.abort(); // a new search replaces the running one
@@ -45,8 +54,9 @@ $("form").addEventListener("submit", async (event) => {
   $("results").replaceChildren();
   $("undecrypted").hidden = true;
   $("undecryptedList").replaceChildren();
-  $("status").textContent = "Searching…";
+  setStatus("Searching…");
   $("cancel").disabled = false;
+  $("cancel").hidden = false;
   $("progress").removeAttribute("value"); // indeterminate until the first count
   $("progress").hidden = false;
 
@@ -75,17 +85,18 @@ $("form").addEventListener("submit", async (event) => {
       showProgress(result.progress, found);
     }
     if (own !== controller) return;
-    $("status").textContent = summary(last, found, own.signal.aborted);
+    setStatus(summary(last, found, own.signal.aborted));
     showUndecrypted(last?.notDecrypted ?? []);
   } catch (error) {
     if (own !== controller) return;
     // Invalid regex and "no words" errors come with a readable message.
     const hint = /permission/i.test(error.message) ? " (check the extension's permissions)" : "";
-    $("status").textContent = `Error: ${error.message}${hint}`;
+    setStatus(`Error: ${error.message}${hint}`);
     log.error(`Search failed: ${errorText(error)}${hint}`);
   } finally {
     if (own === controller) {
       $("cancel").disabled = true;
+      $("cancel").hidden = true;
       $("progress").hidden = true;
       indexPort?.postMessage({ type: "smartSearch.searching", active: false });
     }
@@ -219,6 +230,7 @@ function showIndexStatus(status) {
   if (status.error) text += ` Error: ${status.error}.`;
   if (status.text && status.state !== "starting" && status.state !== "building") text += describeTextIndex(status.text, status.messages);
   $("indexStatus").textContent = text;
+  $("indexStatus").title = text; // the status bar may cut it
   $("indexVerify").disabled = ["starting", "building", "verifying"].includes(status.state);
   $("indexDelete").disabled = status.state === "starting";
   showIndexSize();
@@ -304,13 +316,84 @@ function initChips() {
  */
 function readOptions() {
   const { query, filters, problems } = parseQuery($("query").value);
-  problems.push(...addDateRange(filters, { from: $("fromDate").value, to: $("toDate").value }));
+  problems.push(...addDateRange(filters, readDateFields()));
   if ($("folder").value) {
     if (filters.inFolder) problems.push(`in:${filters.inFolder} and the Folder menu can't be used together: choose one`);
     filters.folderIds = [$("folder").value];
   }
   const mode = document.querySelector('input[name="mode"]:checked')?.value ?? "word";
   return { query, filters, problems, mode, combine: "all", caseSensitive: $("caseSensitive").checked };
+}
+
+/**
+ * The From / To date fields: day, month and year, each optional and filtering
+ * on its own (lib/query.js, addDateRange()). They follow the order of the
+ * system's date format (15/03/2024, 03/15/2024, 2024-03-15). Focus moves on
+ * once a field is full or a separator is typed, and back with Backspace in an
+ * empty field. The line next to them says what will be searched.
+ */
+function initDates() {
+  const parts = new Intl.DateTimeFormat(undefined, { day: "2-digit", month: "2-digit", year: "numeric" })
+    .formatToParts(new Date(2024, 2, 15));
+  const order = parts.map((part) => part.type).filter((type) => DATE_UNITS.includes(type));
+  const separator = parts.find((part) => part.type === "literal")?.value.trim() || "/";
+  for (const box of document.querySelectorAll(".date-fields")) {
+    const inputs = Object.fromEntries([...box.querySelectorAll("input")].map((input) => [input.className, input]));
+    const children = [];
+    for (const unit of order.length === 3 ? order : DATE_UNITS) {
+      if (children.length) {
+        const sep = document.createElement("span");
+        sep.className = "sep";
+        sep.textContent = separator;
+        sep.setAttribute("aria-hidden", "true");
+        children.push(sep);
+      }
+      children.push(inputs[unit]);
+    }
+    box.replaceChildren(...children);
+    const fields = [...box.querySelectorAll("input")];
+    fields.forEach((input, i) => {
+      input.addEventListener("input", () => {
+        input.value = input.value.replace(/\D/g, "");
+        if (input.value.length >= input.maxLength && input.selectionEnd === input.value.length) fields[i + 1]?.focus();
+        showDateHint(false);
+      });
+      input.addEventListener("change", () => showDateHint(true));
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Backspace" && !input.value && i > 0) {
+          event.preventDefault();
+          fields[i - 1].focus();
+        } else if (["/", ".", "-", separator].includes(event.key)) {
+          event.preventDefault();
+          if (input.value) fields[i + 1]?.focus();
+        }
+      });
+    });
+  }
+  showDateHint(true);
+}
+
+/** What is typed in the six date fields ("" when empty). */
+function readDateFields() {
+  const side = (prefix) => Object.fromEntries(DATE_UNITS.map((unit) => [unit, $(`${prefix}${unit[0].toUpperCase()}${unit.slice(1)}`).value]));
+  return { from: side("from"), to: side("to") };
+}
+
+/**
+ * Says next to the date fields what will be searched ("1 Jan 2024 – 31 Jul
+ * 2024", "every year, March – June"). Wrong values are shown in red once a
+ * field is left (`problems`), not while it is being typed: "202" is on its way
+ * to "2024".
+ */
+function showDateHint(problems) {
+  const result = describeDateRange(readDateFields());
+  const shown = problems && result.problems.length > 0;
+  for (const input of document.querySelectorAll(".date-fields input")) {
+    if (shown && result.invalid.includes(input.id)) input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
+  }
+  $("dateHint").textContent = shown ? result.problems.join("; ") : result.text;
+  $("dateHint").classList.toggle("problem", shown);
 }
 
 /**
@@ -342,8 +425,8 @@ async function initFolders() {
   }
   $("clearFilters").addEventListener("click", () => {
     menu.value = "";
-    $("fromDate").value = "";
-    $("toDate").value = "";
+    for (const input of document.querySelectorAll(".date-fields input")) input.value = "";
+    showDateHint();
   });
 }
 
@@ -421,9 +504,9 @@ function showProgress(progress, found) {
     if (progress.listTotal > 0) {
       bar.max = Math.max(progress.listTotal, progress.listed);
       bar.value = progress.listed;
-      $("status").textContent = `Listing messages… ${count(progress.listed)} of ${count(progress.listTotal)}.`;
+      setStatus(`Listing messages… ${count(progress.listed)} of ${count(progress.listTotal)}.`);
     } else {
-      $("status").textContent = `Listing messages… ${count(progress.listed)} so far.`;
+      setStatus(`Listing messages… ${count(progress.listed)} so far.`);
     }
     return;
   }
@@ -431,8 +514,8 @@ function showProgress(progress, found) {
     bar.max = progress.total;
     bar.value = progress.done;
   }
-  $("status").textContent = `Searching… ${count(progress.done)} of ${count(progress.total)} messages checked${fromIndex(progress)}, `
-    + `${count(found)} found.${duplicateCount(progress)}${cryptoCounts(progress)}`;
+  setStatus(`Searching… ${count(progress.done)} of ${count(progress.total)} messages checked${fromIndex(progress)}, `
+    + `${count(found)} found.${duplicateCount(progress)}${cryptoCounts(progress)}`);
 }
 
 function fromIndex(progress) {
@@ -445,6 +528,12 @@ function duplicateCount(progress) {
 
 function count(number) {
   return number.toLocaleString();
+}
+
+/** The search part of the status bar. The bar may cut a long text: the tooltip has all of it. */
+function setStatus(text) {
+  $("status").textContent = text;
+  $("status").title = text;
 }
 
 function cryptoCounts(progress) {
@@ -477,40 +566,73 @@ function showUndecrypted(items) {
   $("undecrypted").hidden = false;
 }
 
+/**
+ * One result, as a card of Thunderbird's message list: sender and date, then
+ * subject and folders, then the snippets with the words found highlighted.
+ */
 function renderResult({ message, folders, subject, snippets, encrypted, decrypted }) {
   // Always use textContent / DOM nodes, NEVER innerHTML with email text.
   const li = document.createElement("li");
   li.tabIndex = 0;
 
-  const title = document.createElement("div");
-  title.className = "subject";
+  const sender = element("span", "sender", displayName(message.author));
+  sender.title = message.author ?? "";
+  const top = element("div", "card-row");
+  top.append(sender, element("span", "date", formatDate(message.date)));
+
+  const title = element("span", "subject");
   if (encrypted) {
-    const lock = document.createElement("span");
-    lock.className = "lock";
-    lock.textContent = decrypted ? "🔒" : "⚠️";
+    const lock = element("span", decrypted ? "lock" : "lock failed");
+    lock.append(icon(decrypted ? "lock" : "warning"));
     lock.title = decrypted ? "Encrypted message" : "Encrypted message that could not be decrypted: matched on the subject only";
     title.append(lock);
   }
-  appendSegments(title, subject.length ? subject : [{ text: "(no subject)", hit: false }]);
-
-  const meta = document.createElement("div");
-  meta.className = "meta";
+  const segments = subject.length ? subject : [{ text: "(no subject)", hit: false }];
+  appendSegments(title, segments);
+  title.title = segments.map((segment) => segment.text).join("");
   const names = [...new Set((folders ?? [message.folder]).map((folder) => folder?.name).filter(Boolean))];
-  const shown = names.length > MAX_FOLDER_NAMES
+  const where = element("span", "folders", names.length > MAX_FOLDER_NAMES
     ? `${names.slice(0, MAX_FOLDER_NAMES).join(", ")} +${names.length - MAX_FOLDER_NAMES}`
-    : names.join(", ");
-  meta.textContent = [message.author, formatDate(message.date), shown].filter(Boolean).join(" · ");
-  if (names.length > 1) meta.title = `In ${names.length} folders: ${names.join(", ")}`;
+    : names.join(", "));
+  where.title = names.length > 1 ? `In ${names.length} folders: ${names.join(", ")}` : names.join(", ");
+  const second = element("div", "card-row");
+  second.append(title, where);
 
-  li.append(title, meta);
+  li.append(top, second);
   for (const snippet of snippets) {
-    const p = document.createElement("div");
-    p.className = "snippet";
+    const p = element("div", "snippet");
     appendSegments(p, snippet);
     li.append(p);
   }
   addOpenHandlers(li, message, folders);
   return li;
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+/** The name in "Mario Rossi <mario@example.com>", or the address when there is no name. */
+function displayName(author) {
+  if (!author) return "(no sender)";
+  const m = /^\s*"?([^"<]*?)"?\s*<([^>]*)>\s*$/.exec(author);
+  return m ? m[1].trim() || m[2] : author;
+}
+
+function icon(name) {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  for (const [tag, attributes] of ICONS[name]) {
+    const shape = document.createElementNS(SVG, tag);
+    for (const [attribute, value] of Object.entries(attributes)) shape.setAttribute(attribute, value);
+    svg.append(shape);
+  }
+  return svg;
 }
 
 /**

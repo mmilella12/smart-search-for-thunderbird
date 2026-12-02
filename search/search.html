@@ -6,19 +6,125 @@
   <link rel="stylesheet" href="search.css">
 </head>
 <body>
-  <h1>Smart Search</h1>
+  <h1 class="visually-hidden">Smart Search</h1>
 
-  <button id="logButton" type="button" title="Activity log: errors, warnings and encrypted messages"
-          aria-controls="logPanel" aria-expanded="false">
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor"
-         stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="2.5" y="3.5" width="19" height="17" rx="3"/>
-      <path d="M2.5 8h19"/>
-      <path d="M7 12.5l2.5 2.25L7 17"/>
-      <path d="M12 17h5"/>
-    </svg>
-    <span id="logBadge" hidden></span>
-  </button>
+  <!-- autocomplete="off": Thunderbird's own list of earlier entries shows a broken icon on macOS. -->
+  <form id="form" autocomplete="off">
+    <header class="toolbar">
+      <div class="searchbox">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="6.75" cy="6.75" r="4.75"/><path d="M10.25 10.25 14 14"/>
+        </svg>
+        <input id="query" type="search" autofocus aria-label="Search"
+               placeholder='Words to find, "exact phrase", from: to: after: has:attachment…'
+               title='Words and "exact phrases" are searched in subject and body. Filters:
+from:name  to:name (To, Cc or Bcc)  cc:name  bcc:name  subject:word
+after:2024-03-01 (included)  before:2024-04-01 (excluded)  newer_than:7d (h, d, w, m, y)
+has:attachment  is:encrypted  in:Inbox (folder name)
+Values with spaces go in quotes: from:"Mario Rossi". A query can be filters only.'>
+      </div>
+      <button type="submit" class="primary">Search</button>
+      <button type="button" id="cancel" disabled hidden>Cancel</button>
+      <span class="spacer"></span>
+      <button id="logButton" type="button" class="toolbar-button" title="Activity log: errors, warnings and encrypted messages"
+              aria-controls="logPanel" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+          <rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M1.5 5.5h13M4.5 8l1.75 1.5L4.5 11M8.5 11h3"/>
+        </svg>
+        <span>Log</span>
+        <span id="logBadge" hidden></span>
+      </button>
+    </header>
+
+    <div class="filterbar" id="pageFilters">
+      <label class="toggle" title="Match upper and lower case exactly">
+        <input id="caseSensitive" type="checkbox">
+        <span class="glyph" aria-hidden="true">Aa</span> Case-sensitive</label>
+      <span id="matchMode" class="segmented" role="radiogroup" aria-label="Match">
+        <label title='Whole words only: NSS finds "nss" and "NSS." but not "OpenSSL" or "libnss3". Also applies to subject:'>
+          <input type="radio" name="mode" value="word" checked> Whole words</label>
+        <label title='Parts of words too: NSS also finds "OpenSSL" and "libnss3"'>
+          <input type="radio" name="mode" value="substring"> Substring</label>
+      </span>
+      <label class="toggle" title="Search only encrypted (OpenPGP / S/MIME) messages, skipping all the others">
+        <input id="encryptedOnly" type="checkbox">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+          <rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>
+        </svg> Encrypted only</label>
+
+      <span class="separator" aria-hidden="true"></span>
+
+      <label class="field" title="Search only this folder (not the folders inside it). The accounts chosen and Junk/Trash then don't apply.">
+        Folder <select id="folder"><option value="">All folders</option></select></label>
+      <details id="scope">
+        <summary id="scopeSummary" title="Accounts and folders to search">All accounts</summary>
+        <div id="scopePanel">
+          <div id="accountList"></div>
+          <label title="Junk and Trash folders (and the folders inside Trash) are skipped unless this is checked">
+            <input id="includeJunkTrash" type="checkbox"> Include Junk and Trash</label>
+        </div>
+      </details>
+
+      <span class="separator" aria-hidden="true"></span>
+
+      <!-- Day, month and year are separate and optional: each one filters on its own (lib/query.js, addDateRange()).
+           search.js puts them in the order of the system's date format. -->
+      <span class="date-range">
+        <span class="field">From
+          <span class="date-fields" role="group" aria-label="From date"
+                title="Only mail sent on this date or later. Any field can stay empty: 2024 alone = from 1 Jan 2024; a month without the year = that month of every year; a day alone = that day of every month.">
+            <input id="fromDay" class="day" inputmode="numeric" maxlength="2" placeholder="dd" aria-label="From: day">
+            <input id="fromMonth" class="month" inputmode="numeric" maxlength="2" placeholder="mm" aria-label="From: month">
+            <input id="fromYear" class="year" inputmode="numeric" maxlength="4" placeholder="yyyy" aria-label="From: year">
+          </span></span>
+        <span class="field">To
+          <span class="date-fields" role="group" aria-label="To date"
+                title="Only mail sent on this date or earlier (the whole day). Any field can stay empty: 2024 alone = until 31 Dec 2024; a month without the year = that month of every year; a day alone = that day of every month.">
+            <input id="toDay" class="day" inputmode="numeric" maxlength="2" placeholder="dd" aria-label="To: day">
+            <input id="toMonth" class="month" inputmode="numeric" maxlength="2" placeholder="mm" aria-label="To: month">
+            <input id="toYear" class="year" inputmode="numeric" maxlength="4" placeholder="yyyy" aria-label="To: year">
+          </span></span>
+        <span id="dateHint" aria-live="polite"></span>
+      </span>
+      <button type="button" id="clearFilters" class="flat" title="Back to all folders and all dates">Clear</button>
+    </div>
+    <div id="chips" aria-live="polite"></div>
+  </form>
+
+  <progress id="progress" hidden></progress>
+
+  <main>
+    <details id="undecrypted" class="infobox" hidden>
+      <summary></summary>
+      <p class="hint">
+        Thunderbird decrypts during a search only with keys it can use without asking you anything.
+        Check:
+      </p>
+      <ul class="hint">
+        <li>Can you read these messages when you open them in Thunderbird? If not, the secret key
+          (OpenPGP Key Manager) or certificate (Certificate Manager) is not in Thunderbird.
+          Keys that exist only in GnuPG (<code>~/.gnupg</code>) are not used.</li>
+        <li>If you use a Primary Password: open one encrypted message in Thunderbird, enter the
+          password, then search again.</li>
+      </ul>
+      <ul id="undecryptedList"></ul>
+    </details>
+    <ul id="results" aria-label="Results"></ul>
+  </main>
+
+  <footer class="statusbar">
+    <span id="status" aria-live="polite"></span>
+    <span id="index">
+      <span id="indexStatus" aria-live="polite">Index: waiting for the background page…</span>
+      <span id="indexSize"></span>
+      <button type="button" id="indexVerify" disabled
+              title="Lists every folder again and compares it with the saved index. Messages the index missed, or kept after they were gone, are fixed and reported in the activity log. Also runs once a week.">
+        Verify &amp; repair</button>
+      <button type="button" id="indexDelete" disabled
+              title="Deletes the saved index (list of messages and their text) and builds it again from scratch. Searches read the messages live until it is rebuilt.">
+        Delete index</button>
+    </span>
+  </footer>
 
   <aside id="logPanel" hidden aria-label="Activity log">
     <header>
@@ -40,7 +146,7 @@
       <label><input type="radio" name="encFilter" value="nomatch"> No match</label>
     </div>
     <div id="logActions">
-      <input id="logFilter" type="search" placeholder="Filter the log (subject, sender, word…)">
+      <input id="logFilter" type="search" autocomplete="off" placeholder="Filter the log (subject, sender, word…)">
       <button id="logInspect" type="button"
               title="Select a message in Thunderbird's message list, then click here: it is read, decrypted and matched against the words typed above, and everything is shown here">
         Inspect selected message</button>
@@ -50,75 +156,6 @@
     <p id="logNote"></p>
     <ol id="logList"></ol>
   </aside>
-
-  <form id="form">
-    <input id="query" type="search" autofocus
-           placeholder='Words to find, "exact phrase", from: to: after: has:attachment…'
-           title='Words and "exact phrases" are searched in subject and body. Filters:
-from:name  to:name (To, Cc or Bcc)  cc:name  bcc:name  subject:word
-after:2024-03-01 (included)  before:2024-04-01 (excluded)  newer_than:7d (h, d, w, m, y)
-has:attachment  is:encrypted  in:Inbox (folder name)
-Values with spaces go in quotes: from:"Mario Rossi". A query can be filters only.'>
-    <label><input id="caseSensitive" type="checkbox"> Case-sensitive</label>
-    <span id="matchMode" role="radiogroup" aria-label="Match">
-      Match:
-      <label title='Parts of words too: NSS also finds "OpenSSL" and "libnss3"'>
-        <input type="radio" name="mode" value="substring"> Substring</label>
-      <label title='Whole words only: NSS finds "nss" and "NSS." but not "OpenSSL" or "libnss3". Also applies to subject:'>
-        <input type="radio" name="mode" value="word" checked> Whole words</label>
-    </span>
-    <label title="Search only encrypted (OpenPGP / S/MIME) messages, skipping all the others">
-      <input id="encryptedOnly" type="checkbox"> Encrypted only</label>
-    <details id="scope">
-      <summary id="scopeSummary" title="Accounts and folders to search">All accounts</summary>
-      <div id="scopePanel">
-        <div id="accountList"></div>
-        <label title="Junk and Trash folders (and the folders inside Trash) are skipped unless this is checked">
-          <input id="includeJunkTrash" type="checkbox"> Include Junk and Trash</label>
-      </div>
-    </details>
-    <button type="submit">Search</button>
-    <button type="button" id="cancel" disabled>Cancel</button>
-    <div id="pageFilters">
-      <label title="Search only this folder (not the folders inside it). The accounts chosen and Junk/Trash then don't apply.">
-        Folder <select id="folder"><option value="">All folders</option></select></label>
-      <label title="Only mail sent on this day or later">From <input id="fromDate" type="date"></label>
-      <label title="Only mail sent on this day or earlier">To <input id="toDate" type="date"></label>
-      <button type="button" id="clearFilters" title="Back to all folders and all dates">Clear</button>
-    </div>
-  </form>
-
-  <div id="chips" aria-live="polite"></div>
-
-  <p id="index">
-    <span id="indexStatus" aria-live="polite">Index: waiting for the background page…</span>
-    <span id="indexSize"></span>
-    <button type="button" id="indexVerify" disabled
-            title="Lists every folder again and compares it with the saved index. Messages the index missed, or kept after they were gone, are fixed and reported in the activity log. Also runs once a week.">
-      Verify &amp; repair</button>
-    <button type="button" id="indexDelete" disabled
-            title="Deletes the saved index (list of messages and their text) and builds it again from scratch. Searches read the messages live until it is rebuilt.">
-      Delete index</button>
-  </p>
-
-  <progress id="progress" hidden></progress>
-  <p id="status" aria-live="polite"></p>
-  <details id="undecrypted" hidden>
-    <summary></summary>
-    <p class="hint">
-      Thunderbird decrypts during a search only with keys it can use without asking you anything.
-      Check:
-    </p>
-    <ul class="hint">
-      <li>Can you read these messages when you open them in Thunderbird? If not, the secret key
-        (OpenPGP Key Manager) or certificate (Certificate Manager) is not in Thunderbird.
-        Keys that exist only in GnuPG (<code>~/.gnupg</code>) are not used.</li>
-      <li>If you use a Primary Password: open one encrypted message in Thunderbird, enter the
-        password, then search again.</li>
-    </ul>
-    <ul id="undecryptedList"></ul>
-  </details>
-  <ul id="results"></ul>
 
   <script type="module" src="search.js"></script>
 </body>

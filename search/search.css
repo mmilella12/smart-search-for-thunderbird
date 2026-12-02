@@ -1,166 +1,313 @@
+/* Search page, in Thunderbird's look: the colors, sizes and states below are
+   Thunderbird 140's design tokens (layout.css, colors.css, variables.css in
+   omni.ja), so the page matches the app in light and dark mode. The accent is
+   the system's (AccentColor), as in Thunderbird. */
 :root {
   color-scheme: light dark;
-  --muted: #666;
-  --border: #ccc;
-  --hover: #f2f2f2;
-  --mark: #ffe066;
-  --mark-text: inherit;
-  --panel-bg: #fff;
-  --accent: #0060df;
-  --warn: #b35900;
-  --warn-bg: #fff4e5;
-  --error: #c50042;
-  --error-bg: #ffe9ef;
-  --ok: #057a3b;
-  --shadow: 0 2px 12px rgba(0, 0, 0, .18);
+  --gray-05: #fafafa; --gray-10: #f4f4f5; --gray-20: #e4e4e7; --gray-30: #d4d4d8; --gray-40: #a1a1aa;
+  --gray-50: #71717a; --gray-60: #52525b; --gray-70: #3f3f46; --gray-80: #27272a; --gray-90: #18181b;
+
+  --layout-background-0: light-dark(#fff, var(--gray-90));
+  --layout-background-1: light-dark(var(--gray-05), var(--gray-80));
+  --layout-background-2: light-dark(var(--gray-10), var(--gray-70));
+  --layout-background-3: light-dark(var(--gray-20), var(--gray-60));
+  --layout-background-4: light-dark(var(--gray-30), var(--gray-50));
+  --layout-color-1: light-dark(var(--gray-90), var(--gray-10));
+  --layout-color-2: light-dark(var(--gray-70), var(--gray-30));
+  --layout-color-3: var(--gray-50);
+  --layout-border-0: light-dark(var(--gray-30), var(--gray-70));
+  --layout-border-1: light-dark(var(--gray-40), var(--gray-60));
+
+  --accent: AccentColor;
+  --accent-text: AccentColorText;
+  --radius: 3px;
+  --button-background: var(--layout-background-3);
+  --button-hover: light-dark(var(--layout-background-2), var(--layout-background-4));
+  --button-active: light-dark(var(--layout-background-4), var(--layout-background-2));
+  --button-border: light-dark(var(--layout-border-1), var(--gray-50));
+  --primary-border: color-mix(in srgb, var(--accent) 85%, black);
+  --primary-hover: color-mix(in srgb, var(--accent) 80%, black);
+  --primary-active: color-mix(in srgb, var(--accent) 70%, black);
+  --toolbar-hover: color-mix(in srgb, currentColor 10%, transparent);
+  --toolbar-hover-border: color-mix(in srgb, currentColor 30%, transparent);
+  --toolbar-active: color-mix(in srgb, currentColor 20%, transparent);
+  --pressed: light-dark(color-mix(in srgb, var(--accent) 14%, var(--layout-background-0)),
+                        color-mix(in srgb, var(--accent) 28%, var(--layout-background-0)));
+  --card-background: var(--layout-background-0);
+  --card-hover: light-dark(color-mix(in srgb, var(--accent) 4%, var(--card-background)),
+                           color-mix(in srgb, var(--accent) 8%, var(--card-background)));
+  --card-selected: light-dark(color-mix(in srgb, var(--accent) 9%, var(--card-background)),
+                              color-mix(in srgb, var(--accent) 18%, var(--card-background)));
+
+  /* Names used by the log panel and the chips. */
+  --muted: var(--layout-color-3);
+  --border: var(--layout-border-0);
+  --hover: var(--layout-background-2);
+  --panel-bg: var(--layout-background-0);
+  --mark: light-dark(#ffe066, #8a6d00);
+  --mark-text: light-dark(inherit, #fff);
+  --warn: light-dark(#b35900, #ffb35c);
+  --warn-bg: light-dark(#fff4e5, #3a2a14);
+  --error: light-dark(#c50042, #ff7a9e);
+  --error-bg: light-dark(#ffe9ef, #3d1622);
+  --ok: light-dark(#057a3b, #54d68f);
+  --shadow: light-dark(0 2px 12px rgba(0, 0, 0, .18), 0 2px 12px rgba(0, 0, 0, .6));
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --muted: #aaa;
-    --border: #444;
-    --hover: #2a2a2e;
-    --mark: #8a6d00;
-    --mark-text: #fff;
-    --panel-bg: #1c1b22;
-    --accent: #73a7f3;
-    --warn: #ffb35c;
-    --warn-bg: #3a2a14;
-    --error: #ff7a9e;
-    --error-bg: #3d1622;
-    --ok: #54d68f;
-    --shadow: 0 2px 12px rgba(0, 0, 0, .6);
-  }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; display: flex; flex-direction: column;
+  font: message-box; color: var(--layout-color-1); background: var(--layout-background-0);
+}
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+svg.icon {
+  width: 16px; height: 16px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
 }
 
-body { font-family: sans-serif; margin: 1rem; }
+/* --- Buttons, fields, menus (Thunderbird's in-content controls) ----------- */
+button, select, #scope summary {
+  font: inherit; color: var(--layout-color-1);
+  min-height: 28px; padding: 3px 10px; border: 1px solid var(--button-border); border-radius: var(--radius);
+  background: var(--button-background); cursor: pointer;
+}
+button:hover:not(:disabled), select:hover, #scope summary:hover { background: var(--button-hover); }
+button:active:not(:disabled) { background: var(--button-active); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--primary-border); }
+button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+button.primary:active:not(:disabled) { background: var(--primary-active); }
+button.flat { background: transparent; border-color: transparent; }
+button.flat:hover:not(:disabled) { background: var(--toolbar-hover); border-color: var(--toolbar-hover-border); }
+select {
+  appearance: none; padding-inline-end: 26px;
+  background: var(--layout-background-0) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2371717a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") no-repeat right 6px center;
+}
+input[type="search"], input[inputmode="numeric"] { font: inherit; color: var(--layout-color-1); }
+input::placeholder { color: color-mix(in srgb, currentColor 50%, transparent); }
 
-#form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-#query { flex: 1 1 24rem; padding: .35rem; }
+/* --- Toolbar: search box, Search, Cancel, Log ----------------------------- */
+.toolbar {
+  display: flex; align-items: center; gap: 6px; padding: 7px 9px;
+  background: var(--layout-background-1); border-bottom: 1px solid var(--layout-border-0);
+}
+.searchbox { position: relative; flex: 1 1 28rem; display: flex; align-items: center; min-width: 12rem; max-width: 60rem; }
+.searchbox .icon { position: absolute; inset-inline-start: 8px; color: var(--layout-color-3); pointer-events: none; }
+#query {
+  width: 100%; min-height: 30px; padding: 4px 8px 4px 30px;
+  border: 1px solid var(--layout-border-1); border-radius: var(--radius); background: var(--layout-background-0);
+}
+#query:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+.spacer { flex: 1; }
+.toolbar-button {
+  position: relative; display: inline-flex; align-items: center; gap: 5px;
+  background: transparent; border-color: transparent;
+}
+.toolbar-button:hover:not(:disabled) { background: var(--toolbar-hover); border-color: var(--toolbar-hover-border); }
+.toolbar-button[aria-expanded="true"] { background: var(--toolbar-active); border-color: var(--toolbar-hover-border); }
+#logBadge {
+  position: absolute; top: -5px; inset-inline-end: -5px; min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 8px; font-size: 10px; font-weight: bold; line-height: 16px; text-align: center;
+  color: #fff; background: var(--warn);
+}
+#logBadge.error { background: var(--error); }
 
-#matchMode { display: inline-flex; gap: .5rem; align-items: center; white-space: nowrap; }
-/* Folder and date range: a row of their own under the search box. */
-#pageFilters { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; font-size: .9em; }
-#folder { max-width: 22rem; }
+/* --- Filter bar (like the Quick Filter bar) ------------------------------- */
+.filterbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 9px;
+  background: var(--layout-background-1); border-bottom: 1px solid var(--layout-border-0);
+}
+.separator { width: 1px; align-self: stretch; margin: 2px 2px; background: var(--layout-border-0); }
+.field { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+#folder { max-width: 18rem; }
 
-/* Accounts dropdown: a <details> whose panel floats under its button. */
+/* Toggles: a real checkbox, hidden, inside a label drawn as a button. */
+.toggle, .segmented label {
+  position: relative; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer;
+  min-height: 28px; padding: 3px 9px; border: 1px solid var(--button-border); border-radius: var(--radius);
+  background: var(--layout-background-0); user-select: none;
+}
+.toggle input, .segmented input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.toggle:hover, .segmented label:hover { background: var(--button-hover); }
+.toggle:has(input:checked) { background: var(--pressed); border-color: var(--accent); }
+.toggle:has(input:focus-visible), .segmented label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.toggle .glyph { font-weight: 600; font-size: .9em; }
+.segmented { display: inline-flex; }
+.segmented label { border-radius: 0; }
+.segmented label + label { margin-inline-start: -1px; }
+.segmented label:first-child { border-start-start-radius: var(--radius); border-end-start-radius: var(--radius); }
+.segmented label:last-child { border-start-end-radius: var(--radius); border-end-end-radius: var(--radius); }
+.segmented label:has(input:checked) { position: relative; z-index: 1; background: var(--accent); color: var(--accent-text); border-color: var(--primary-border); }
+
+/* Accounts menu: a <details> whose panel floats under its button. */
 #scope { position: relative; }
-#scope summary {
-  list-style: none; cursor: pointer; user-select: none; white-space: nowrap;
-  padding: .25rem .6rem; border: 1px solid var(--border); border-radius: .25rem;
-}
-#scope summary::after { content: " ▾"; }
-#scope[open] summary { background: var(--hover); }
+#scope summary { display: inline-flex; align-items: center; list-style: none; user-select: none; white-space: nowrap; background: var(--layout-background-0); }
+#scope summary::-webkit-details-marker { display: none; }
+#scope summary::after { content: ""; width: 16px; height: 16px; margin-inline: 4px -4px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") center / 16px no-repeat; opacity: .7; }
+#scope[open] summary { background: var(--button-active); }
 #scopePanel {
-  position: absolute; z-index: 5; top: calc(100% + .25rem); left: 0; min-width: 14rem;
-  display: flex; flex-direction: column; gap: .4rem; padding: .5rem .75rem;
-  background: var(--panel-bg); border: 1px solid var(--border); border-radius: .35rem; box-shadow: var(--shadow);
+  position: absolute; z-index: 5; top: calc(100% + 4px); inset-inline-start: 0; min-width: 15rem;
+  display: flex; flex-direction: column; gap: 6px; padding: 8px 10px;
+  background: var(--layout-background-1); border: 1px solid var(--layout-border-1); border-radius: 6px; box-shadow: var(--shadow);
 }
-#scopePanel label { white-space: nowrap; }
-#accountList { display: flex; flex-direction: column; gap: .35rem; padding-bottom: .4rem; border-bottom: 1px solid var(--border); }
+#scopePanel label { white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+#accountList { display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--layout-border-0); }
 #accountList:empty { display: none; }
 
-/* Filters understood in the search box (lib/query.js), under the form. */
-#chips { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .45rem; }
+/* Dates: day, month and year fields in one box, like a date field. */
+.date-range { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.date-fields {
+  display: inline-flex; align-items: center; min-height: 28px; padding: 0 6px;
+  border: 1px solid var(--layout-border-1); border-radius: var(--radius); background: var(--layout-background-0);
+}
+.date-fields:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+.date-fields input {
+  border: none; background: transparent; padding: 3px 1px; text-align: center; outline: none;
+  font-variant-numeric: tabular-nums;
+}
+.date-fields .day, .date-fields .month { width: 3.2ch; }
+.date-fields .year { width: 5ch; }
+.date-fields .sep { color: var(--layout-color-3); padding: 0 1px; }
+.date-fields input[aria-invalid="true"] { color: var(--error); background: var(--error-bg); border-radius: 2px; }
+#dateHint { color: var(--layout-color-3); font-size: .92em; }
+#dateHint.problem { color: var(--error); }
+#dateHint:empty { display: none; }
+
+/* Filters understood in the search box (lib/query.js). */
+#chips {
+  display: flex; flex-wrap: wrap; gap: 4px; padding: 0 9px 6px;
+  background: var(--layout-background-1); border-bottom: 1px solid var(--layout-border-0);
+}
 #chips:empty { display: none; }
-#chips .chip { border-radius: .8rem; padding: .05rem .55rem; border: 1px solid var(--border); font-size: .85em; }
+.filterbar:has(+ #chips:not(:empty)) { border-bottom: none; }
+#chips .chip { border-radius: 10px; padding: 1px 8px; border: 1px solid var(--layout-border-0); font-size: .9em; background: var(--layout-background-0); }
 #chips .chip.filter { color: var(--accent); border-color: var(--accent); }
 #chips .chip.warning { color: var(--warn); border-color: var(--warn); background: var(--warn-bg); }
 #chips .chip.problem { color: var(--error); border-color: var(--error); background: var(--error-bg); }
 
-/* Index status line, under the form. */
-#index { display: flex; flex-wrap: wrap; gap: .25rem .6rem; align-items: center; margin: .6rem 0 0; color: var(--muted); font-size: .85em; }
+/* --- Progress: a thin bar under the filters ------------------------------- */
+#progress {
+  appearance: none; display: block; flex: none; width: 100%; height: 3px; margin: 0; border: none;
+  background: transparent; color: var(--accent);
+}
+#progress[hidden] { display: block; visibility: hidden; }
+#progress::-moz-progress-bar { background: var(--accent); }
+#progress:indeterminate {
+  background: linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat;
+  background-size: 40% 100%; animation: progress-slide 1.2s linear infinite;
+}
+#progress:indeterminate::-moz-progress-bar { background: transparent; }
+@keyframes progress-slide { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+
+/* --- Results: cards, like the message list's cards view ------------------- */
+main { flex: 1; min-height: 0; overflow-y: auto; }
+#results { list-style: none; margin: 0; padding: 0; }
+#results li {
+  padding: 7px 12px 8px; border-bottom: 1px solid var(--layout-border-0); background: var(--card-background); cursor: pointer;
+}
+#results li:hover { background: var(--card-hover); }
+#results li:focus { outline: none; background: var(--card-selected); box-shadow: inset 3px 0 0 var(--accent); }
+.card-row { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.card-row + .card-row { margin-top: 2px; }
+.sender, .subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subject { font-weight: 600; }
+.date, .folders { flex: none; color: var(--layout-color-3); font-size: .92em; white-space: nowrap; }
+.folders { max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.lock { display: inline-flex; vertical-align: -3px; margin-inline-end: 4px; color: var(--layout-color-2); }
+.lock.failed { color: var(--warn); }
+.snippet { color: var(--layout-color-2); font-size: .92em; margin-top: 3px; overflow-wrap: anywhere; }
+.gone { color: var(--warn); font-size: .9em; margin-top: 4px; }
+mark { background: var(--mark); color: var(--mark-text); border-radius: 2px; }
+
+/* Encrypted messages that could not be decrypted (like an info bar). */
+.infobox { margin: 9px 12px; padding: 7px 10px; border: 1px solid var(--layout-border-0); border-radius: 6px; background: var(--layout-background-1); }
+.infobox summary { cursor: pointer; font-weight: 600; }
+.infobox .hint { color: var(--layout-color-2); font-size: .92em; }
+#undecryptedList { padding-inline-start: 1.2rem; font-size: .92em; }
+#undecryptedList li { cursor: pointer; padding: 2px 0; }
+#undecryptedList li:hover, #undecryptedList li:focus { background: var(--card-hover); outline: none; }
+
+/* --- Status bar ----------------------------------------------------------- */
+.statusbar {
+  display: flex; align-items: center; gap: 12px; min-height: 28px; padding: 2px 9px;
+  background: var(--layout-background-1); border-top: 1px solid var(--layout-border-0);
+  color: var(--layout-color-2); font-size: .92em;
+}
+#status { flex: 1 1 50%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#index { flex: 0 1 auto; max-width: 60%; min-width: 0; display: flex; align-items: center; gap: 6px; }
+#indexStatus { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#indexSize { white-space: nowrap; color: var(--layout-color-3); }
 #indexSize:empty { display: none; }
-#indexVerify, #indexDelete { font-size: inherit; }
+.statusbar button { min-height: 22px; padding: 0 8px; font-size: inherit; flex: none; }
 
-#progress { width: 100%; margin-top: 1rem; }
-#status { color: var(--muted); }
+body.log-open { margin-inline-end: min(40rem, 100vw); }
 
-#results { list-style: none; padding: 0; }
-#results li { padding: .5rem; border-bottom: 1px solid var(--border); cursor: pointer; }
-#results li:hover, #results li:focus { background: var(--hover); outline: none; }
-.subject { font-weight: bold; }
-.lock { margin-right: .3rem; }
-.meta { color: var(--muted); font-size: .85em; margin: .15rem 0 .3rem; }
-.snippet { font-size: .9em; margin-top: .2rem; overflow-wrap: anywhere; }
-.gone { color: var(--warn); font-size: .85em; margin-top: .3rem; }
-mark { background: var(--mark); color: var(--mark-text); }
-
-#undecrypted { margin-bottom: 1rem; border: 1px solid var(--border); padding: .5rem; }
-#undecrypted summary { cursor: pointer; font-weight: bold; }
-#undecrypted .hint { color: var(--muted); font-size: .9em; }
-#undecryptedList { padding-left: 1.2rem; font-size: .9em; }
-#undecryptedList li { cursor: pointer; padding: .15rem 0; }
-#undecryptedList li:hover, #undecryptedList li:focus { background: var(--hover); outline: none; }
-
-/* --- Log button (top right) ------------------------------------------------ */
-#logButton {
-  position: fixed; top: .75rem; right: .75rem; z-index: 20;
-  width: 2.6rem; height: 2.6rem; border-radius: 50%;
-  display: grid; place-items: center; padding: 0;
-  border: 1px solid var(--border); background: var(--panel-bg); color: var(--accent);
-  box-shadow: var(--shadow); cursor: pointer;
-  transition: transform .12s ease;
-}
-#logButton:hover { transform: scale(1.08); }
-#logButton[aria-expanded="true"] { background: var(--accent); color: var(--panel-bg); }
-#logBadge {
-  position: absolute; top: -.3rem; right: -.3rem; min-width: 1.15rem; height: 1.15rem; padding: 0 .25rem;
-  border-radius: .6rem; font-size: .7rem; font-weight: bold; line-height: 1.15rem; text-align: center;
-  color: #fff; background: var(--warn);
-}
-#logBadge.error { background: var(--error); }
-body.log-open { margin-right: min(40rem, 100vw); }
-
-/* --- Log panel ------------------------------------------------------------- */
+/* --- Log panel ------------------------------------------------------------ */
 #logPanel {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 10;
-  width: min(40rem, 100vw); box-sizing: border-box; padding: .75rem 1rem 0;
-  display: flex; flex-direction: column; gap: .4rem;
-  background: var(--panel-bg); border-left: 1px solid var(--border); box-shadow: var(--shadow);
+  width: min(40rem, 100vw); padding: 9px 12px 0;
+  display: flex; flex-direction: column; gap: 6px;
+  background: var(--layout-background-0); border-left: 1px solid var(--layout-border-0); box-shadow: var(--shadow);
 }
 #logPanel[hidden] { display: none; }
-/* The log button stays on top of the panel's right corner: header items start on the left. */
-#logPanel header { display: flex; align-items: center; padding-right: 3rem; }
-#logPanel h2 { margin: 0; font-size: 1.15rem; }
-#logClose { order: -1; margin-right: .5rem; border: none; background: none; font-size: 1.1rem; cursor: pointer; color: inherit; }
-#logSummary { margin: 0; font-size: .9em; padding-right: 3rem; }
-#logTabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); }
+#logPanel header { display: flex; align-items: center; }
+#logPanel h2 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+#logClose { order: -1; margin-inline-end: 6px; min-height: 24px; padding: 0 6px; border-color: transparent; background: transparent; }
+#logClose:hover { background: var(--toolbar-hover); }
+#logSummary { margin: 0; font-size: .92em; }
+#logTabs { display: flex; gap: 4px; border-bottom: 1px solid var(--layout-border-0); }
 #logTabs button {
-  border: none; background: none; color: inherit; padding: .35rem .6rem; cursor: pointer;
+  min-height: 0; border: none; border-radius: 0; background: none; padding: 5px 9px;
   border-bottom: 2px solid transparent;
 }
-#logTabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--accent); font-weight: bold; }
+#logTabs button[aria-selected="true"] { border-bottom-color: var(--accent); font-weight: 600; }
 #logTabs span { color: var(--muted); font-weight: normal; }
-#logEncryptedFilter { display: flex; flex-wrap: wrap; gap: .3rem .8rem; font-size: .85em; }
+#logEncryptedFilter { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .9em; }
 #logEncryptedFilter[hidden] { display: none; }
-#logActions { display: flex; flex-wrap: wrap; gap: .35rem; }
-#logFilter { flex: 1 1 12rem; }
-#logNote { margin: 0; font-size: .8em; color: var(--muted); }
+#logActions { display: flex; flex-wrap: wrap; gap: 5px; }
+#logFilter {
+  flex: 1 1 12rem; min-height: 28px; padding: 3px 8px;
+  border: 1px solid var(--layout-border-1); border-radius: var(--radius); background: var(--layout-background-0);
+}
+#logNote { margin: 0; font-size: .85em; color: var(--muted); }
 #logNote:empty { display: none; }
 
-#logList { list-style: none; margin: 0; padding: 0 0 1rem; overflow-y: auto; flex: 1; font-size: .85em; }
-#logList .entry { padding: .4rem .5rem; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; }
+#logList { list-style: none; margin: 0; padding: 0 0 1rem; overflow-y: auto; flex: 1; font-size: .9em; }
+#logList .entry { padding: 6px 8px; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; }
 #logList .entry.warn { border-left-color: var(--warn); background: var(--warn-bg); }
 #logList .entry.error { border-left-color: var(--error); background: var(--error-bg); }
 #logList .entry.encrypted.info { border-left-color: var(--ok); }
-#logList .line { display: flex; gap: .4rem; align-items: baseline; }
+#logList .line { display: flex; gap: 6px; align-items: baseline; }
 #logList time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #logList .text { overflow-wrap: anywhere; }
-#logList .meta { color: var(--muted); margin: .15rem 0 0 1.6rem; }
-#logList .hits { display: flex; flex-wrap: wrap; gap: .25rem; margin: .25rem 0 0 1.6rem; }
-#logList .chip { border-radius: .7rem; padding: 0 .45rem; border: 1px solid; font-size: .9em; }
+#logList .meta { color: var(--muted); margin: 2px 0 0 1.6rem; }
+#logList .hits { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0 1.6rem; }
+#logList .chip { border-radius: 10px; padding: 0 7px; border: 1px solid; font-size: .9em; }
 #logList .chip.found { color: var(--ok); }
 #logList .chip.missing { color: var(--error); }
 #logList .preview {
-  margin: .25rem 0 0 1.6rem; padding: .25rem .4rem; border-radius: .25rem;
+  margin: 4px 0 0 1.6rem; padding: 4px 6px; border-radius: var(--radius);
   background: var(--hover); overflow-wrap: anywhere; max-height: 6.5em; overflow-y: auto;
 }
 #logList .label { color: var(--muted); font-weight: bold; }
-#logList details { margin: .2rem 0 0 1.6rem; }
+#logList details { margin: 3px 0 0 1.6rem; }
 #logList summary { cursor: pointer; color: var(--accent); }
-#logList dl { display: grid; grid-template-columns: max-content 1fr; gap: .1rem .6rem; margin: .3rem 0; }
+#logList dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 4px 0; }
 #logList dt { color: var(--muted); }
 #logList dd { margin: 0; overflow-wrap: anywhere; }
-#logList pre { margin: .2rem 0; padding: .4rem; background: var(--hover); border-radius: .25rem; overflow-x: auto; font-size: .95em; }
-#logList .open { margin: .3rem 0 0 1.6rem; font-size: .9em; cursor: pointer; }
+#logList pre { margin: 3px 0; padding: 6px; background: var(--hover); border-radius: var(--radius); overflow-x: auto; font-size: .95em; }
+#logList .open { margin: 4px 0 0 1.6rem; font-size: .9em; }
+
+/* --- High contrast: the system's colors, as Thunderbird does --------------- */
+@media (forced-colors: active) {
+  .toggle:has(input:checked), .segmented label:has(input:checked) {
+    forced-color-adjust: none; background: SelectedItem; color: SelectedItemText; border-color: SelectedItem;
+  }
+  #results li:focus { outline: 2px solid SelectedItem; outline-offset: -2px; }
+  #progress::-moz-progress-bar { background: Highlight; }
+}
