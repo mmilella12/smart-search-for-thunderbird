@@ -4,7 +4,8 @@
     "Each message is imported into the folder 'Corpus'. Every query of 'find' must return the message,",
     "every query of 'notFind' must not; the driver adds in:Corpus to each query. A query is a string",
     "(substring mode) or {q, mode}. 'subject' is the subject the search uses (decoded, or the protected one).",
-    "'attachments' is countAttachments() of lib/body.js. 'indexed': a text is stored in the text index",
+    "'attachments' is countAttachments() of lib/body.js, 'attachmentNames' attachmentNames() (the names a result",
+    "shows; checked when given). 'indexed': a text is stored in the text index",
     "(false for mail that could not be decrypted). 'maxBodyChars': upper bound of the extracted body text.",
     "'fill': the driver replaces the marker line with 'bytes' bytes of base64 (76-char lines) that contain",
     "'needle' at the start of a line."
@@ -49,19 +50,19 @@
     },
     {
       "file": "07-pdf-attachment.eml", "messageId": "pdf-attachment@corpus.smartsearch.test", "subject": "Invoice attached",
-      "attachments": 1, "encrypted": false, "decrypted": false, "indexed": true,
+      "attachments": 1, "attachmentNames": ["invoice-2023.pdf"], "encrypted": false, "decrypted": false, "indexed": true,
       "find": ["pdfbodyword", "has:attachment pdfbodyword"],
       "notFind": ["pdfinnerword", "JVBERi0"]
     },
     {
       "file": "08-image-attachment.eml", "messageId": "image-attachment@corpus.smartsearch.test", "subject": "Holiday photo",
-      "attachments": 1, "encrypted": false, "decrypted": false, "indexed": true,
+      "attachments": 1, "attachmentNames": ["photo.png"], "encrypted": false, "decrypted": false, "indexed": true,
       "find": ["imagebodyword", "has:attachment imagebodyword"],
       "notFind": ["iVBORw0KGgo"]
     },
     {
       "file": "09-attached-eml.eml", "messageId": "attached-eml@corpus.smartsearch.test", "subject": "Fwd: Original question",
-      "attachments": 1, "encrypted": false, "decrypted": false, "indexed": true,
+      "attachments": 1, "attachmentNames": ["Original question.eml"], "encrypted": false, "decrypted": false, "indexed": true,
       "find": ["outerbodyword", "has:attachment outerbodyword", "subject:\"Original question\""],
       "notFind": ["innerattachedword", "innersubjectword"]
     },
@@ -85,16 +86,23 @@
     },
     {
       "file": "13-text-attachment.eml", "messageId": "text-attachment@corpus.smartsearch.test", "subject": "Notes as a file",
-      "attachments": 1, "encrypted": false, "decrypted": false, "indexed": true,
+      "attachments": 1, "attachmentNames": ["notes.txt"], "encrypted": false, "decrypted": false, "indexed": true,
       "find": ["textattachbody", "has:attachment textattachbody"],
       "notFind": ["textattachsecret"]
     },
     {
       "file": "14-large-attachment.eml", "messageId": "large-attachment@corpus.smartsearch.test", "subject": "Big archive",
-      "attachments": 1, "encrypted": false, "decrypted": false, "indexed": true, "maxBodyChars": 1000,
+      "attachments": 1, "attachmentNames": ["archive.zip"], "encrypted": false, "decrypted": false, "indexed": true, "maxBodyChars": 1000,
       "fill": {"marker": "@@LARGE_BASE64@@", "bytes": 1048576, "needle": "zzbase64needleAA"},
       "find": ["largeattachbody", "has:attachment largeattachbody"],
       "notFind": ["zzbase64needle"]
+    },
+    {
+      "file": "15-encoded-filenames.eml", "messageId": "encoded-filenames@corpus.smartsearch.test", "subject": "Files with encoded names",
+      "attachments": 3, "attachmentNames": ["fattura marzo è.pdf", "foto del caffè.jpg", "Unnamed attachment"],
+      "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["encodedfilesword", "has:attachment encodedfilesword"],
+      "notFind": ["marzo", "JVBERi0"]
     }
   ]
 }

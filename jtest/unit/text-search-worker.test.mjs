@@ -17,7 +17,7 @@ const TEXTS = {
   m1: { subject: "Needle in the subject", body: "x" },
   m2: { subject: "Second", body: "only haystack" },
   m3: { subject: "Secret", body: "decrypted needle", encrypted: true, decrypted: true },
-  m4: { subject: "Files", body: "needle with files", attachments: 2 },
+  m4: { subject: "Files", body: "needle with files", attachments: 2, attachmentNames: ["a.pdf", "b.zip"] },
   m5: { subject: "Case", body: "Needle with a capital" },
   m6: { subject: "Weekly report", body: "needle in a report" },
   m7: { subject: "Nothing", body: "nothing to see" },
@@ -33,7 +33,7 @@ before(async () => {
   const names = [...Object.keys(TEXTS), "m8", ...Array.from({ length: 40 }, (_, i) => `extra${i}`)];
   await store.addCopies(names.map((name) => copyOf(header(name))));
   const record = (name, fields) => ({
-    key: key(name), v: EXTRACTOR_VERSION, subject: "", body: "", encrypted: false, decrypted: false, attachments: 0, ...fields,
+    key: key(name), v: EXTRACTOR_VERSION, subject: "", body: "", encrypted: false, decrypted: false, attachments: 0, attachmentNames: [], ...fields,
   });
   await store.putTexts(Object.entries(TEXTS).map(([name, fields]) => record(name, fields)));
 });
@@ -100,13 +100,15 @@ suite("searchTexts", () => {
     const r = await run({ query: "needle" });
     const secret = r.hits.find((h) => h.rank === rankOf("m3"));
     assert.deepEqual(secret, {
-      rank: rankOf("m3"), encrypted: true, decrypted: true,
+      rank: rankOf("m3"), encrypted: true, decrypted: true, attachments: 0, attachmentNames: [],
       subject: [{ text: "Secret", hit: false }],
       snippets: [[{ text: "decrypted ", hit: false }, { text: "needle", hit: true }]],
     });
     const inSubject = r.hits.find((h) => h.rank === rankOf("m1"));
     assert.deepEqual(inSubject.subject, [{ text: "Needle", hit: true }, { text: " in the subject", hit: false }]);
     assert.deepEqual(inSubject.snippets, []);
+    const files = r.hits.find((h) => h.rank === rankOf("m4"));
+    assert.deepEqual([files.attachments, files.attachmentNames], [2, ["a.pdf", "b.zip"]]);
   });
 
   test("the arrays are posted as transferables", async () => {

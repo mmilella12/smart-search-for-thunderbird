@@ -94,6 +94,25 @@ async function main() {
   check(sub.count === 43 && sub.mode === "substring" && word.count === 0 && word.mode === "word",
     `mode: substring caff ${sub.count} (43 expected), whole word caff ${word.count} (0 expected)`);
 
+  // "Has attachment": the same as has:attachment typed; alone, every message with attachments. Each result
+  // shows the names of its attachments (generated(): invoice-N.pdf).
+  const box = $("hasAttachment");
+  const typedFiles = await searchFor("has:attachment lorem");
+  const typedOnly = await searchFor("has:attachment");
+  box.checked = true;
+  const boxed = await searchFor("lorem");
+  const lines = [...$("results").children].map((li) => li.querySelector(".attachments")?.textContent.trim() ?? "");
+  const boxOnly = await searchFor("");
+  box.checked = false;
+  const unboxed = await searchFor("lorem");
+  const plainLines = [...$("results").children].filter((li) => !li.querySelector(".attachments")).length;
+  check(typedFiles.count > 0 && boxed.count === typedFiles.count && boxOnly.count === typedOnly.count && unboxed.count > boxed.count,
+    `"Has attachment": lorem ${boxed.count} (has:attachment lorem ${typedFiles.count}), alone ${boxOnly.count} (has:attachment ${typedOnly.count}), `
+    + `unchecked ${unboxed.count}`);
+  check(lines.length > 0 && lines.every((line) => /^invoice-\d+\.pdf$/.test(line)) && plainLines === unboxed.count - boxed.count,
+    `attachment names in the results: "${lines[0]}" (${lines.filter((line) => /^invoice-\d+\.pdf$/.test(line)).length}/${lines.length}); `
+    + `${plainLines} results without attachments show no names`);
+
   const folderOption = [...$("folder").options].find((o) => o.textContent.trim() === "Archive2");
   const typed = await searchFor("in:archive2 lorem");
   $("folder").value = folderOption?.value ?? "";

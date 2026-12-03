@@ -9,6 +9,7 @@ import { after, suite } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeThunderbird, folder } from "../helpers/fake-thunderbird.mjs";
 import { installFakeWorker } from "../helpers/fake-worker.mjs";
+import { attachment, message, mixed, text } from "../helpers/mime.mjs";
 import { clearTexts, deleteText, putRecord } from "../helpers/idb.mjs";
 import { sequence, sleep } from "../helpers/steps.mjs";
 import { copyOf, keyOf } from "../../lib/index-db.js";
@@ -228,16 +229,30 @@ suite("header index and text index", () => {
     mail.pop();
   });
 
-  step("stale texts (older extractor) are extracted again, after the missing ones", async () => {
+  step("stale texts (older extractor): completed without a read when they can, else extracted again", async () => {
     const stale = mail.slice(0, 3).map(keyOf);
     const records = await store.getTexts(stale);
-    await store.putTexts(records.map((r) => ({ ...r, v: EXTRACTOR_VERSION - 1, body: "old" })));
+    // Version 2 added the attachment names: a version 1 text without attachments is completed as it
+    // is; one with attachments, or without their number, is read again.
+    // ("old": the body of the texts that must be read again; the one completed keeps its real body.)
+    const old = records.map(({ attachmentNames, ...r }, i) => ({ ...r, v: 1, body: i === 0 ? r.body : "old" }));
+    old[1].attachments = 1;
+    delete old[2].attachments;
+    await store.putTexts(old);
     assert.deepEqual((await store.staleTextKeys(EXTRACTOR_VERSION)).sort(), [...stale].sort());
+    const reads = tb.readLog.length;
+    const lines = [];
+    const unsubscribe = log.subscribe((entry) => entry && lines.push(entry.text));
     texts.rescan("stale");
     await sleep(20);
     await texts.settled();
+    unsubscribe();
     assert.deepEqual(await store.staleTextKeys(EXTRACTOR_VERSION), []);
-    assert.notEqual((await store.getTexts([stale[0]]))[0].body, "old");
+    const [kept, ...reread] = await store.getTexts(stale);
+    assert.deepEqual([kept.v, kept.body, kept.attachmentNames], [EXTRACTOR_VERSION, records[0].body, []], "completed, not read");
+    for (const record of reread) assert.deepEqual([record.v, record.body === "old", record.attachmentNames], [EXTRACTOR_VERSION, false, []]);
+    assert.deepEqual(tb.readLog.slice(reads).map(([id]) => id).sort(), [mail[1].id, mail[2].id].sort(), "only those two read");
+    assert.ok(lines.some((line) => /, 1 of them completed without reading the message/.test(line)), lines.join("\n"));
   });
 
   step("paused while a search runs", async () => {
@@ -298,7 +313,10 @@ async function run(query, filters = {}, signal) {
   const results = [];
   let progress;
   for await (const r of search({ query, mode: "substring", caseSensitive: false, filters, signal, onProgress: (p) => (progress = p) })) {
-    results.push({ rank: r.rank, id: r.message.id, subject: r.subject, snippets: r.snippets, encrypted: r.encrypted, decrypted: r.decrypted });
+    results.push({
+      rank: r.rank, id: r.message.id, subject: r.subject, snippets: r.snippets, encrypted: r.encrypted, decrypted: r.decrypted,
+      attachments: r.attachments, attachmentNames: r.attachmentNames,
+    });
   }
   results.sort((a, b) => a.rank - b.rank);
   return { results, progress };
@@ -323,6 +341,31 @@ suite("hybrid search", () => {
       assert.ok(hybrid.progress.cached > 0, "some from the index");
       assert.equal(hybrid.progress.done, hybrid.progress.total);
     }
+  });
+
+  step("attachment names: the same live and from the text index; has:attachment keeps only those mails", async () => {
+    const files = [
+      addMail(450, { full: () => message([mixed(text("files needle"), attachment("application/pdf", "fattura.pdf"), attachment("image/png", "foto.png"))]) }),
+      addMail(451, { body: "no files needle" }),
+    ];
+    await store.addCopies(files.map((m) => copyOf(header(m))));
+    texts.added(files.map(header));
+    await texts.settled();
+    const [record] = await store.getTexts([keyOf(files[0])]);
+    assert.deepEqual([record.attachments, record.attachmentNames], [2, ["fattura.pdf", "foto.png"]]);
+    for (const filters of [{}, { hasAttachment: true }]) {
+      const live = await liveOnly("needle", filters);
+      const hybrid = await run("needle", filters);
+      assert.deepEqual(hybrid.results, live.results, JSON.stringify(filters));
+      assert.ok(hybrid.progress.cached > 0, "some from the index");
+      const found = hybrid.results.find((r) => r.id === files[0].id);
+      assert.deepEqual([found.attachments, found.attachmentNames], [2, ["fattura.pdf", "foto.png"]]);
+      const plain = hybrid.results.find((r) => r.id === files[1].id);
+      if (filters.hasAttachment) assert.deepEqual(hybrid.results.map((r) => r.id), [files[0].id]);
+      else assert.deepEqual([plain.attachments, plain.attachmentNames], [0, []]);
+    }
+    await store.removeCopies(files.map((m) => copyOf(header(m)).key));
+    mail.splice(mail.indexOf(files[0]), files.length);
   });
 
   step("only the messages without a text are read live", async () => {
@@ -409,6 +452,7 @@ async function runBoth(query, filters = {}, { mode = "substring", prepareIndex =
     const results = raw.map((r) => ({
       rank: r.rank, key: `${r.message.headerMessageId}|${r.message.size}`, subject: r.subject, snippets: r.snippets,
       folders: r.folders.map((f) => `${f.accountId}${f.path}`), encrypted: r.encrypted, decrypted: r.decrypted,
+      attachments: r.attachments, attachmentNames: r.attachmentNames,
     }));
     return { results, raw, progress, source: sources[0] };
   };
@@ -607,7 +651,7 @@ suite("candidates from the index", () => {
     const stored = new Set(await store.textKeys());
     const uncovered = mail.filter((m) => m.folder.path !== "/Trash" && !stored.has(keyOf(m)));
     // Never stored: the undecryptable and the unreadable message, and the text the "text removed" test deleted.
-    assert.equal(uncovered.length, 3);
+    assert.equal(uncovered.length, 3, JSON.stringify(uncovered.map((m) => m.headerMessageId)));
     assert.equal(r.index.progress.total - r.index.progress.cached, uncovered.length, "every bulk message from the text index");
   });
 

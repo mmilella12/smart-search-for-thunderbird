@@ -1,0 +1,36 @@
+Message-ID: <encoded-filenames@corpus.smartsearch.test>
+Date: Sun, 15 Jan 2023 10:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Files with encoded names
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed-15"
+
+--mixed-15
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+Three files: encodedfilesword.
+
+--mixed-15
+Content-Type: application/pdf
+Content-Disposition: attachment; filename*=UTF-8''fattura%20marzo%20%C3%A8.pdf
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgdGlueQ==
+
+--mixed-15
+Content-Type: image/jpeg; name="=?UTF-8?B?Zm90byBkZWwgY2FmZsOoLmpwZw==?="
+Content-Disposition: attachment; filename="=?UTF-8?B?Zm90byBkZWwgY2FmZsOoLmpwZw==?="
+Content-Transfer-Encoding: base64
+
+/9j/4CBqcGVn
+
+--mixed-15
+Content-Type: application/octet-stream
+Content-Disposition: attachment
+Content-Transfer-Encoding: base64
+
+YmluYXJ5IGJsb2I=
+
+--mixed-15--

@@ -8,6 +8,7 @@ import { count, describeIndexStatus, formatBytes, formatDate } from "./index-sta
 const $ = (id) => document.getElementById(id);
 const MAX_INSPECTED = 20;
 const MAX_FOLDER_NAMES = 3; // in the meta line of a result; the tooltip has all of them
+const MAX_ATTACHMENT_NAMES = 3; // in the attachments line of a result; the tooltip has all of them
 // localStorage: accounts excluded, Junk and Trash. The key keeps the add-on's
 // old name ("Exact Search") so that saved choices survive the rename.
 const SCOPE_KEY = "exactSearch.scope";
@@ -22,6 +23,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const ICONS = {
   lock: [["rect", { x: 3, y: 7, width: 10, height: 7, rx: 1.5 }], ["path", { d: "M5.5 7V5a2.5 2.5 0 0 1 5 0v2" }]],
   warning: [["path", { d: "M8 2.5 14.5 13.5h-13z" }], ["path", { d: "M8 6.5v3M8 11.5v.01" }]],
+  attachment: [["path", { d: "M13 7.5 8.2 12.3a3 3 0 0 1-4.3-4.2l5.4-5.4a2 2 0 0 1 2.9 2.8L6.8 10.9a1 1 0 0 1-1.4-1.4L10 4.9" }]],
 };
 let controller = null;
 let indexPort = null; // to the background page (initIndex)
@@ -69,7 +71,12 @@ $("form").addEventListener("submit", async (event) => {
     const { query, mode, combine, caseSensitive, filters } = options;
     const stream = search({
       query, mode, combine, caseSensitive,
-      filters: { ...filters, encryptedOnly: filters.encryptedOnly || $("encryptedOnly").checked, ...readScope() },
+      filters: {
+        ...filters,
+        encryptedOnly: filters.encryptedOnly || $("encryptedOnly").checked,
+        hasAttachment: filters.hasAttachment || $("hasAttachment").checked,
+        ...readScope(),
+      },
       prepareIndex,
       signal: own.signal,
       onProgress: (progress) => {
@@ -473,9 +480,10 @@ function showUndecrypted(items) {
 
 /**
  * One result, as a card of Thunderbird's message list: sender and date, then
- * subject and folders, then the snippets with the words found highlighted.
+ * subject and folders, then the names of the attachments, then the snippets
+ * with the words found highlighted.
  */
-function renderResult({ message, folders, subject, snippets, encrypted, decrypted }) {
+function renderResult({ message, folders, subject, snippets, encrypted, decrypted, attachments, attachmentNames }) {
   // Always use textContent / DOM nodes, NEVER innerHTML with email text.
   const li = document.createElement("li");
   li.tabIndex = 0;
@@ -504,6 +512,8 @@ function renderResult({ message, folders, subject, snippets, encrypted, decrypte
   second.append(title, where);
 
   li.append(top, second);
+  const files = attachmentsLine(attachments, attachmentNames);
+  if (files) li.append(files);
   for (const snippet of snippets) {
     const p = element("div", "snippet");
     appendSegments(p, snippet);
@@ -511,6 +521,26 @@ function renderResult({ message, folders, subject, snippets, encrypted, decrypte
   }
   addOpenHandlers(li, message, folders);
   return li;
+}
+
+/**
+ * The line with the names of the attachments, or null without attachments.
+ * A text indexed by an older version has only their number (until the
+ * background page reads the message again).
+ * @param {number} [count]
+ * @param {string[]} [names]
+ */
+function attachmentsLine(count = 0, names) {
+  const known = Array.isArray(names) && names.length > 0;
+  if (!known && !(count > 0)) return null;
+  const line = element("div", "attachments");
+  line.append(icon("attachment"));
+  const text = known
+    ? names.slice(0, MAX_ATTACHMENT_NAMES).join(", ") + (names.length > MAX_ATTACHMENT_NAMES ? ` +${names.length - MAX_ATTACHMENT_NAMES}` : "")
+    : `${count} ${count === 1 ? "attachment" : "attachments"}`;
+  line.append(element("span", "attachment-names", text));
+  line.title = known ? `${names.length === 1 ? "Attachment" : `${names.length} attachments`}: ${names.join(", ")}` : text;
+  return line;
 }
 
 function element(tag, className, text) {

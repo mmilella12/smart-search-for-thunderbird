@@ -114,7 +114,8 @@ suite("analyzeMessage", () => {
     const m = mail(() => tree);
     const analysis = await analyzeMessage(tb.header(m));
     assert.deepEqual(analysis, {
-      full: tree, subject: "Hello", body: "plain body", encrypted: false, decrypted: false, attachments: 1, failReason: undefined,
+      full: tree, subject: "Hello", body: "plain body", encrypted: false, decrypted: false, attachments: 1, attachmentNames: ["a.pdf"],
+      failReason: undefined,
     });
   });
 
@@ -124,6 +125,7 @@ suite("analyzeMessage", () => {
     assert.equal(analysis.subject, "Secret subject");
     assert.equal(analysis.body, "secret body");
     assert.equal(analysis.attachments, 1);
+    assert.deepEqual(analysis.attachmentNames, ["b.png"]);
     assert.deepEqual([analysis.encrypted, analysis.decrypted, analysis.failReason], [true, true, undefined]);
   });
 
@@ -177,13 +179,18 @@ suite("analyzeMessage", () => {
 });
 
 suite("textRecord", () => {
-  const analysis = { full: {}, subject: "S", body: "B", encrypted: true, decrypted: true, attachments: 2, failReason: undefined };
+  const analysis = {
+    full: {}, subject: "S", body: "B", encrypted: true, decrypted: true, attachments: 2, attachmentNames: ["a.pdf", "b.png"], failReason: undefined,
+  };
 
   test("the record to store: the extracted text and the extractor version", () => {
     const before = Date.now();
     const record = textRecord("a1\0m@x\x00100", { headersOnly: false }, analysis);
     const { indexedAt, ...rest } = record;
-    assert.deepEqual(rest, { key: "a1\0m@x\x00100", v: EXTRACTOR_VERSION, subject: "S", body: "B", encrypted: true, decrypted: true, attachments: 2 });
+    assert.deepEqual(rest, {
+      key: "a1\0m@x\x00100", v: EXTRACTOR_VERSION, subject: "S", body: "B", encrypted: true, decrypted: true, attachments: 2,
+      attachmentNames: ["a.pdf", "b.png"],
+    });
     assert.ok(indexedAt >= before && indexedAt <= Date.now());
   });
 

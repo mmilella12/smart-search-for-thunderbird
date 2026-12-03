@@ -174,6 +174,7 @@ async function runSearch({ text, mode = "substring", caseSensitive = false, inde
   const results = raw.map((result) => ({
     rank: result.rank, msg: `${result.message.headerMessageId}|${result.message.size}`, subject: result.subject, snippets: result.snippets,
     folders: result.folders.map((f) => f.path).sort(), encrypted: result.encrypted, decrypted: result.decrypted,
+    attachments: result.attachments, attachmentNames: result.attachmentNames,
   }));
   return { results, raw, progress: last, ms: performance.now() - started, source: sources[0] };
 }
@@ -256,6 +257,15 @@ async function phaseGenerated(root, hold) {
     `subject:fatt: substring ${live["subject: substring"].results.length} (24), whole word ${live["subject: whole word"].results.length} (0)`);
   check(live["whole word fattura"].results.length === live.fattura.results.length,
     `whole word fattura: ${live["whole word fattura"].results.length}, same as substring (${live.fattura.results.length})`);
+
+  // Attachment names in the results: invoice-N.pdf for msgN (generated()).
+  const withFiles = live["from + has:attachment"].results;
+  const misnamed = withFiles.filter((r) => JSON.stringify(r.attachmentNames) !== JSON.stringify([`invoice-${r.msg.match(/^msg(\d+)@/)?.[1]}.pdf`]));
+  check(withFiles.length > 0 && misnamed.length === 0, `attachment names in ${withFiles.length} live results: ${JSON.stringify(withFiles[0]?.attachmentNames)}`
+    + (misnamed.length ? `; wrong: ${misnamed.slice(0, 3).map((r) => `${r.msg} ${JSON.stringify(r.attachmentNames)}`).join(", ")}` : ""));
+  const noFiles = live.fattura.results.filter((r) => !r.attachments);
+  check(noFiles.length > 0 && noFiles.every((r) => Array.isArray(r.attachmentNames) && r.attachmentNames.length === 0),
+    `no attachments: an empty list of names (${noFiles.length} results)`);
 
   // Delete the index, let the text pass build it. Released only after the reset: released before,
   // the old pass would start reading the PGP message (the only one without a text) for nothing.
@@ -512,11 +522,14 @@ async function phaseCorpus(root, hold) {
     const problems = [];
     if (a.subject !== m.subject) problems.push(`subject ${JSON.stringify(a.subject)}, expected ${JSON.stringify(m.subject)}`);
     if (a.attachments !== m.attachments) problems.push(`${a.attachments} attachments, expected ${m.attachments}`);
+    if (m.attachmentNames && JSON.stringify(a.attachmentNames) !== JSON.stringify(m.attachmentNames)) {
+      problems.push(`attachment names ${JSON.stringify(a.attachmentNames)}, expected ${JSON.stringify(m.attachmentNames)}`);
+    }
     if (a.encrypted !== m.encrypted || a.decrypted !== m.decrypted) {
       problems.push(`encrypted ${a.encrypted} / decrypted ${a.decrypted}, expected ${m.encrypted} / ${m.decrypted}`);
     }
     if (m.maxBodyChars && a.body.length > m.maxBodyChars) problems.push(`${a.body.length} chars of body text, at most ${m.maxBodyChars} expected`);
-    check(problems.length === 0, `corpus ${m.file}: reader: subject, ${a.attachments} attachments, `
+    check(problems.length === 0, `corpus ${m.file}: reader: subject, ${a.attachments} attachments ${JSON.stringify(a.attachmentNames)}, `
       + `${a.encrypted ? (a.decrypted ? "decrypted" : "not decrypted") : "not encrypted"}, ${a.body.length} chars of text`
       + (problems.length ? `: ${problems.join("; ")}` : ""));
     if (problems.length) {
@@ -560,6 +573,9 @@ async function phaseCorpus(root, hold) {
     else {
       if (record.subject !== m.subject) problems.push(`subject ${JSON.stringify(record.subject)}`);
       if (record.attachments !== m.attachments) problems.push(`${record.attachments} attachments`);
+      if (m.attachmentNames && JSON.stringify(record.attachmentNames) !== JSON.stringify(m.attachmentNames)) {
+        problems.push(`attachment names ${JSON.stringify(record.attachmentNames)}`);
+      }
       if (record.encrypted !== m.encrypted || record.decrypted !== m.decrypted) problems.push(`encrypted ${record.encrypted} / decrypted ${record.decrypted}`);
       if (m.maxBodyChars && record.body.length > m.maxBodyChars) problems.push(`${record.body.length} chars of body text`);
     }

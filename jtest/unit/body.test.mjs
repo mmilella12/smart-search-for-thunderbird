@@ -3,7 +3,8 @@ import "../helpers/silence-console.mjs";
 import { afterEach, beforeEach, suite, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  countAttachments, describeStructure, extractSubject, extractText, hasEncryptedContent, hasInlinePgp, isPlaceholderSubject, removePgpBlocks,
+  EXTRACTOR_VERSION, attachmentNames, countAttachments, describeStructure, extractSubject, extractText, hasEncryptedContent, hasInlinePgp,
+  isPlaceholderSubject, removePgpBlocks, upgradeTextRecord,
 } from "../../lib/body.js";
 import { log } from "../../lib/log.js";
 import { createFakeThunderbird } from "../helpers/fake-thunderbird.mjs";
@@ -205,6 +206,71 @@ suite("countAttachments", () => {
     assert.equal(countAttachments(message([mixed(text("x"), part("image/png"), part("application/octet-stream"))])), 0);
     assert.equal(countAttachments(part("application/pdf", { name: "root.pdf" })), 0);
     assert.equal(countAttachments(message([text("readme", { name: "readme.txt" })])), 0, "a named text part read as the body");
+  });
+});
+
+suite("attachmentNames", () => {
+  test("the names Thunderbird gives, in the order of the message, for the parts countAttachments() counts", () => {
+    const mixedTree = message([mixed(
+      alternative(text("a"), html("<p>a</p>")),
+      attachment("application/pdf", "invoice.pdf"),
+      part("application/pkcs7-signature", { name: "smime.p7s" }),
+      attachment("text/plain", "notes.txt", { body: "n" }),
+    )]);
+    assert.deepEqual(attachmentNames(mixedTree), ["invoice.pdf", "notes.txt"]);
+    const forwarded = message([mixed(
+      text("see below"),
+      part("message/rfc822", { name: "fwd.eml", headers: { "content-disposition": "attachment" }, parts: [text("x"), part("image/png", { name: "a.png" })] }),
+    )]);
+    assert.deepEqual(attachmentNames(forwarded), ["fwd.eml"], "an attached email is one attachment, not its parts");
+    assert.deepEqual(attachmentNames(message([multipart("related", [html("<img>"), part("image/png", { name: "logo.png" })])])), ["logo.png"]);
+    assert.deepEqual(attachmentNames(message([text("hi")])), []);
+  });
+
+  test("without a name: \"Attached email\" or \"Unnamed attachment\"", () => {
+    const email = part("message/rfc822", { headers: { "content-disposition": "attachment" }, parts: [text("y")] });
+    const file = part("application/octet-stream", { headers: { "content-disposition": "attachment" } });
+    const blank = attachment("application/pdf", "  ");
+    assert.deepEqual(attachmentNames(message([mixed(text("x"), email, file, blank)])), ["Attached email", "Unnamed attachment", "Unnamed attachment"]);
+  });
+
+  test("encrypted mail: the attachments inside once decrypted; nothing from ciphertext not decrypted", () => {
+    const decrypted = message([protectedHeaders("Real", [text("x"), attachment("application/pdf", "a.pdf"), attachment("image/png", "b.png")])],
+      { decryptionStatus: "success" });
+    assert.deepEqual(attachmentNames(decrypted), ["a.pdf", "b.png"]);
+    const encrypted = multipart("encrypted", [attachment("application/pdf", "a.pdf")]);
+    assert.deepEqual(attachmentNames(message([mixed(encrypted, attachment("application/zip", "outside.zip"))])), ["outside.zip"]);
+    assert.deepEqual(attachmentNames(message([attachment("application/pkcs7-mime", "smime.p7m")])), []);
+  });
+
+  test("countAttachments() is the number of names", () => {
+    const trees = [
+      message([mixed(text("x"), attachment("application/pdf", "a.pdf"), part("message/rfc822", { parts: [text("y"), attachment("image/png", "b.png")] }))]),
+      message([multipart("signed", [text("s"), attachment("application/pgp-signature", "signature.asc")])]),
+      message([mixed(text("x"), part("image/png"), part("application/octet-stream", { headers: { "content-disposition": "attachment" } }))]),
+    ];
+    for (const tree of trees) assert.equal(countAttachments(tree), attachmentNames(tree).length);
+  });
+});
+
+suite("upgradeTextRecord", () => {
+  const v1 = { key: "a1\0m@x\x00100", v: 1, subject: "S", body: "B", encrypted: false, decrypted: false, indexedAt: 5 };
+  test("version 1 without attachments: completed with no names, the text kept", () => {
+    assert.equal(EXTRACTOR_VERSION, 2, "a new version needs its own upgrade (or none) and these tests updated");
+    assert.deepEqual(upgradeTextRecord({ ...v1, attachments: 0 }), { ...v1, attachments: 0, attachmentNames: [], v: 2 });
+  });
+
+  test("version 1 with attachments, or without their number: the message must be read again", () => {
+    assert.equal(upgradeTextRecord({ ...v1, attachments: 2 }), null);
+    assert.equal(upgradeTextRecord(v1), null);
+  });
+
+  test("a current record is returned as it is; an unknown version or no record: null", () => {
+    const current = { ...v1, v: EXTRACTOR_VERSION, attachments: 1, attachmentNames: ["a.pdf"] };
+    assert.deepEqual(upgradeTextRecord(current), current);
+    assert.equal(upgradeTextRecord({ ...current, v: EXTRACTOR_VERSION + 1 }), null);
+    assert.equal(upgradeTextRecord({ ...v1, v: undefined, attachments: 0 }), null);
+    assert.equal(upgradeTextRecord(null), null);
   });
 });
 

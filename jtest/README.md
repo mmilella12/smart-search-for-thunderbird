@@ -26,7 +26,8 @@ in console e i test la silenziano). `PYTHON=/percorso/python3` sceglie l'interpr
     Whole words / Substring, `parseTerms`, range, segmenti e snippet.
   - `query.test.mjs`: parser della casella di ricerca e campi data della pagina.
   - `body.test.mjs`: testo (multipart/alternative, allegati, HTML), soggetto (protected headers,
-    segnaposto), conteggio allegati, PGP inline, `describeStructure`.
+    segnaposto), nomi e numero degli allegati, completamento dei testi di una versione vecchia
+    (`upgradeTextRecord`), PGP inline, `describeStructure`.
   - `reader.test.mjs`: lettura in chiaro / con decifratura e relativi errori, `analyzeMessage`,
     `textRecord`.
   - `read-paths.test.mjs`: quali letture chiede `readMessage()` e quanto costano
@@ -49,7 +50,9 @@ in console e i test la silenziano). `PYTHON=/percorso/python3` sceglie l'interpr
 - `integration/`: indice delle intestazioni, indice dei testi e ricerca ibrida insieme, su
   fake-indexeddb con un Thunderbird finto e un Worker finto.
   - `index-and-search.test.mjs`: i test condividono casella e indice e girano in ordine;
-    dopo un errore i successivi vengono saltati (sarebbero solo conseguenze).
+    dopo un errore i successivi vengono saltati (sarebbero solo conseguenze). Tra l'altro: testi
+    di una versione vecchia completati senza rileggere la mail, nomi degli allegati uguali live e
+    dal text index, filtro `hasAttachment`.
   - `index-db-upgrade.test.mjs`: apertura di un database versione 1.
   - `text-indexer-real-profile.test.mjs`: riga di log sulla velocità di ogni passata (ogni
     minuto e alla fine, pause per le ricerche), cifrate lette dopo la posta in chiaro e prima di
