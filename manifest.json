@@ -3,6 +3,7 @@
   "name": "Smart Search",
   "version": "1.0.0",
   "description": "Searches the subject and body of emails for exact words and phrases, including encrypted (OpenPGP / S/MIME) emails.",
+  "author": "Guido Colangiuli, Mario Milella",
   "browser_specific_settings": {
     "gecko": {
       "id": "thunderbird-smart-search@extensions",

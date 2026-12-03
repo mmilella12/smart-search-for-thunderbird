@@ -138,6 +138,7 @@ Hack-week/
 
 ### `manifest.json`
 Tells Thunderbird what the extension is.
+- `author`: the authors, shown in the extension's details in the Add-ons Manager.
 - `permissions`: `messagesRead` to read messages, `accountsRead` to read accounts and folders, `unlimitedStorage` so that the saved index is never evicted (a permission with no install prompt, as far as we know: check it on the next update).
 - `browser_action`: the toolbar button.
 - `options_ui`: the options page (`options/options.html`), shown in the Add-ons Manager.
