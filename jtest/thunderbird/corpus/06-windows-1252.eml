@@ -1,0 +1,10 @@
+Message-ID: <windows-1252@corpus.smartsearch.test>
+Date: Sat, 07 Jan 2023 14:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Windows-1252 test
+MIME-Version: 1.0
+Content-Type: text/plain; charset=windows-1252
+Content-Transfer-Encoding: quoted-printable
+
+=93Smart quotes=94 cp1252word: it=92s =8050 =96 not =A350.

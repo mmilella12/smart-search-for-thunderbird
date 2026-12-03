@@ -1,0 +1,100 @@
+{
+  "comment": [
+    "Expectations for the MIME fixtures in this folder, checked by driver.js (corpus phase).",
+    "Each message is imported into the folder 'Corpus'. Every query of 'find' must return the message,",
+    "every query of 'notFind' must not; the driver adds in:Corpus to each query. A query is a string",
+    "(substring mode) or {q, mode}. 'subject' is the subject the search uses (decoded, or the protected one).",
+    "'attachments' is countAttachments() of lib/body.js. 'indexed': a text is stored in the text index",
+    "(false for mail that could not be decrypted). 'maxBodyChars': upper bound of the extracted body text.",
+    "'fill': the driver replaces the marker line with 'bytes' bytes of base64 (76-char lines) that contain",
+    "'needle' at the start of a line."
+  ],
+  "folder": "Corpus",
+  "messages": [
+    {
+      "file": "01-alternative.eml", "messageId": "alternative@corpus.smartsearch.test", "subject": "Meeting notes",
+      "attachments": 0, "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["corpusalpha", "\"budget review\"", "\"Thursday at 10\"", {"q": "corpusalpha", "mode": "word"}],
+      "notFind": ["althtmlextra", "has:attachment corpusalpha", {"q": "corpusalph", "mode": "word"}]
+    },
+    {
+      "file": "02-html-only.eml", "messageId": "html-only@corpus.smartsearch.test", "subject": "Newsletter",
+      "attachments": 0, "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["htmlonlyword", "htmlonlycaffè", "blockone", "celltwo", {"q": "htmlonlyword", "mode": "word"}],
+      "notFind": ["stylehiddenword", "blockoneblocktwo", "cellonecelltwo", "egrave", "<div>", {"q": "htmlonly", "mode": "word"}]
+    },
+    {
+      "file": "03-base64-text.eml", "messageId": "base64-text@corpus.smartsearch.test", "subject": "Résumé subjectb64word",
+      "attachments": 0, "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["b64bodyword", "Zürich", "\"€ 120\"", "Résumé", "subject:subjectb64word"],
+      "notFind": ["SWwgcHJldmVudGl2", "dG90YWxl", "UTF-8?B"]
+    },
+    {
+      "file": "04-quoted-printable.eml", "messageId": "quoted-printable@corpus.smartsearch.test", "subject": "Quoted-printable test",
+      "attachments": 0, "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["qpsoftbreakword", "qpcaffè", "\"€ 2\"", "a=b"],
+      "notFind": ["qpsoft=", "=C3=A8", "=E2=82=AC", "a=3Db"]
+    },
+    {
+      "file": "05-iso-8859-1.eml", "messageId": "iso-8859-1@corpus.smartsearch.test", "subject": "Fattura n° 42 è pronta",
+      "attachments": 0, "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["latincittà", "Perché", "àèìòù", "latinend", "subject:pronta", "\"n° 42\""],
+      "notFind": ["�", "latincittÃ"]
+    },
+    {
+      "file": "06-windows-1252.eml", "messageId": "windows-1252@corpus.smartsearch.test", "subject": "Windows-1252 test",
+      "attachments": 0, "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["cp1252word", "it’s", "€50", "£50", "quotes”"],
+      "notFind": ["=92", "=80", "�"]
+    },
+    {
+      "file": "07-pdf-attachment.eml", "messageId": "pdf-attachment@corpus.smartsearch.test", "subject": "Invoice attached",
+      "attachments": 1, "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["pdfbodyword", "has:attachment pdfbodyword"],
+      "notFind": ["pdfinnerword", "JVBERi0"]
+    },
+    {
+      "file": "08-image-attachment.eml", "messageId": "image-attachment@corpus.smartsearch.test", "subject": "Holiday photo",
+      "attachments": 1, "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["imagebodyword", "has:attachment imagebodyword"],
+      "notFind": ["iVBORw0KGgo"]
+    },
+    {
+      "file": "09-attached-eml.eml", "messageId": "attached-eml@corpus.smartsearch.test", "subject": "Fwd: Original question",
+      "attachments": 1, "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["outerbodyword", "has:attachment outerbodyword", "subject:\"Original question\""],
+      "notFind": ["innerattachedword", "innersubjectword"]
+    },
+    {
+      "file": "10-forwarded-inline.eml", "messageId": "forwarded-inline@corpus.smartsearch.test", "subject": "Fwd: Travel plans",
+      "attachments": 0, "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["forwardedinnerword", "\"Forwarded Message\"", "\"Milano → Roma\"", "dave@example.com"],
+      "notFind": ["has:attachment forwardedinnerword"]
+    },
+    {
+      "file": "11-inline-pgp.eml", "messageId": "inline-pgp@corpus.smartsearch.test", "subject": "Inline PGP",
+      "attachments": 0, "encrypted": true, "decrypted": false, "indexed": false,
+      "find": ["inlinepgpbefore", "inlinepgpafter", "is:encrypted"],
+      "notFind": ["inlinepgpsecret", "hQEMA0vT835bt267", "BEGIN PGP MESSAGE"]
+    },
+    {
+      "file": "12-pgp-mime-undecryptable.eml", "messageId": "pgp-mime-undecryptable@corpus.smartsearch.test", "subject": "...",
+      "attachments": 0, "encrypted": true, "decrypted": false, "indexed": false,
+      "find": ["is:encrypted"],
+      "notFind": ["undecryptablesecret", "hQEMA0vT835bt267", "encrypted.asc", "has:attachment is:encrypted"]
+    },
+    {
+      "file": "13-text-attachment.eml", "messageId": "text-attachment@corpus.smartsearch.test", "subject": "Notes as a file",
+      "attachments": 1, "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["textattachbody", "has:attachment textattachbody"],
+      "notFind": ["textattachsecret"]
+    },
+    {
+      "file": "14-large-attachment.eml", "messageId": "large-attachment@corpus.smartsearch.test", "subject": "Big archive",
+      "attachments": 1, "encrypted": false, "decrypted": false, "indexed": true, "maxBodyChars": 1000,
+      "fill": {"marker": "@@LARGE_BASE64@@", "bytes": 1048576, "needle": "zzbase64needleAA"},
+      "find": ["largeattachbody", "has:attachment largeattachbody"],
+      "notFind": ["zzbase64needle"]
+    }
+  ]
+}

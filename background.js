@@ -8,8 +8,10 @@ import { log } from "./lib/log.js";
 
 // Open search pages connect a port: they get the index status and the index
 // log entries (shown in their activity log), and say when they run a search.
-// Ports, not runtime.sendMessage: with no page open, every sendMessage would
-// log an error in the console.
+// The options page (Verify & repair, Delete index) connects one too, for the
+// status. Ports, not runtime.sendMessage: with no page open, every
+// sendMessage would log an error in the console.
+const PAGE_PORTS = new Set(["smartSearch.page", "smartSearch.options"]);
 const pages = new Set();
 const broadcast = (message) => pages.forEach((port) => port.postMessage(message));
 const status = () => ({ ...indexer.status(), text: texts.status() });
@@ -34,7 +36,7 @@ log.subscribe((entry) => {
 });
 
 messenger.runtime.onConnect.addListener((port) => {
-  if (port.name !== "smartSearch.page") return;
+  if (!PAGE_PORTS.has(port.name)) return;
   pages.add(port);
   // While a page searches, the text index starts no new read: the search reads too.
   port.onMessage.addListener((message) => {
@@ -51,7 +53,7 @@ messenger.browserAction.onClicked.addListener(() => {
   messenger.tabs.create({ url: messenger.runtime.getURL("search/search.html") });
 });
 
-// Requests from the search page.
+// Requests from the search page (prepare, texts) and the options page (verify, delete).
 messenger.runtime.onMessage.addListener((message) => {
   switch (message?.type) {
     case "smartSearch.index.prepare":

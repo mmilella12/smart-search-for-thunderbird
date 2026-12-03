@@ -1,0 +1,22 @@
+Message-ID: <large-attachment@corpus.smartsearch.test>
+Date: Sun, 15 Jan 2023 22:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Big archive
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed-14"
+
+--mixed-14
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+The archive is attached, largeattachbody.
+
+--mixed-14
+Content-Type: application/zip; name="archive.zip"
+Content-Disposition: attachment; filename="archive.zip"
+Content-Transfer-Encoding: base64
+
+@@LARGE_BASE64@@
+
+--mixed-14--

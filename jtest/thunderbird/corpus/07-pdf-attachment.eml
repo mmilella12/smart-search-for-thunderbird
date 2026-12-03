@@ -1,0 +1,38 @@
+Message-ID: <pdf-attachment@corpus.smartsearch.test>
+Date: Sun, 08 Jan 2023 15:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Invoice attached
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed-07"
+
+--mixed-07
+Content-Type: multipart/alternative; boundary="alt-07"
+
+--alt-07
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+Please find the pdfbodyword invoice attached.
+
+--alt-07
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+<html><body><p>Please find the <i>pdfbodyword</i> invoice attached.</p></body></html>
+
+--alt-07--
+
+--mixed-07
+Content-Type: application/pdf; name="invoice-2023.pdf"
+Content-Disposition: attachment; filename="invoice-2023.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQKMSAwIG9iaiA8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4gZW5kb2Jq
+CjIgMCBvYmogPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4gZW5kb2Jq
+CjMgMCBvYmogPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAyMDAg
+MjAwXSAvQ29udGVudHMgNCAwIFIgPj4gZW5kb2JqCjQgMCBvYmogPDwgL0xlbmd0aCA0NCA+PiBz
+dHJlYW0KQlQgL0YxIDEyIFRmIDIwIDEwMCBUZCAocGRmaW5uZXJ3b3JkKSBUaiBFVAplbmRzdHJl
+YW0gZW5kb2JqCnRyYWlsZXIgPDwgL1Jvb3QgMSAwIFIgPj4KJSVFT0YK
+
+--mixed-07--

@@ -1,0 +1,17 @@
+Message-ID: <html-only@corpus.smartsearch.test>
+Date: Tue, 03 Jan 2023 10:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Newsletter
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+<!DOCTYPE html>
+<html><head><style>.hidden { color: red } /* stylehiddenword */</style></head>
+<body>
+<h1>Benvenuti</h1>
+<p>Questa settimana: htmlonlyword e un htmlonlycaff&egrave; offerto da noi.</p>
+<div>blockone</div><div>blocktwo</div>
+<table><tr><td>cellone</td><td>celltwo</td></tr></table>
+</body></html>

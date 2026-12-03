@@ -1,0 +1,17 @@
+{
+  "name": "smart-search-jtest",
+  "private": true,
+  "description": "Node tests for the Smart Search Thunderbird extension (node --test).",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"unit/**/*.test.mjs\" \"integration/**/*.test.mjs\"",
+    "test:unit": "node --test \"unit/**/*.test.mjs\"",
+    "test:integration": "node --test \"integration/**/*.test.mjs\""
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.8"
+  }
+}

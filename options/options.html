@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Smart Search options</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <h1>Saved index</h1>
+  <p class="hint">
+    Smart Search keeps a list of your messages and their text, so that searches do not read every message.
+    It is updated by itself; the actions below are only needed if something looks wrong.
+  </p>
+  <p id="indexStatus" aria-live="polite">Index: waiting for the background page…</p>
+  <p id="indexSize" class="hint"></p>
+
+  <section aria-labelledby="verifyTitle">
+    <h2 id="verifyTitle">Verify &amp; repair</h2>
+    <p class="hint">
+      Lists every folder again and compares it with the saved index. Messages the index missed, or kept after
+      they were gone, are fixed and reported in the activity log of the search page. Also runs once a week.
+    </p>
+    <button type="button" id="indexVerify" disabled>Verify &amp; repair</button>
+    <p id="verifyResult" class="result" aria-live="polite"></p>
+  </section>
+
+  <section aria-labelledby="deleteTitle">
+    <h2 id="deleteTitle">Delete index</h2>
+    <p class="hint">
+      Deletes the saved index (the list of messages and their text) and builds it again from scratch.
+      Searches read the messages live, as without an index, until the text is indexed again: on a large
+      mailbox this can take hours.
+    </p>
+    <button type="button" id="indexDelete" disabled>Delete index…</button>
+    <div id="deleteConfirm" class="confirm" role="alertdialog" aria-labelledby="deleteQuestion" hidden>
+      <p id="deleteQuestion">Delete the saved index and build it again from scratch?</p>
+      <button type="button" id="deleteConfirmButton" class="danger">Delete and rebuild</button>
+      <button type="button" id="deleteCancel">Cancel</button>
+    </div>
+    <p id="deleteResult" class="result" aria-live="polite"></p>
+  </section>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>

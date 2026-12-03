@@ -11,13 +11,13 @@ A minimal skeleton of a Thunderbird extension that searches text directly inside
 ## Encrypted email
 Thunderbird's built-in search for add-ons (`messages.query()` with `body` or `fullText`) has no index either: for every candidate message it downloads and parses the whole message and decrypts it, with the same no-prompt decryptor as `getFull()` (checked in the source of Thunderbird 128 ESR and of the current version). So reading every message is the cost of any body search, not something this extension adds. It gives what `messages.query()` lacks: exact modes (substring, whole word, regex), highlighted snippets, results newest first (`messages.query()` lists folder by folder), and the real subject of encrypted mail (`messages.query()` matches `subject` against its database, where an encrypted message's subject is `...` until it has been opened in Thunderbird). Later it will also allow an index (see [TODO.md](TODO.md)).
 
-So the extension loads every candidate message with `messages.getFull()` and matches the text itself. The first read is `{decrypt: false}`, which skips decoding the attachments. Only if the message is encrypted (`decryptionStatus: "skipped"`, or an encrypted MIME part / PGP block that Thunderbird's own check missed) is it read again with `{decrypt: true}` (Thunderbird 125+), which returns the **decrypted** MIME tree. Both reads load the whole raw message, so the saving is the decoded attachments only; the summary in the log gives the time of the search and the number of second reads, for comparing.
+So the extension loads every candidate message with `messages.getFull()` and matches the text itself. The first read is `{decrypt: false, decodeContent: false}`: Thunderbird leaves out the attachment data and decodes nothing, and `decodeRawContent()` (`lib/body.js`) decodes only the text parts, exactly as Thunderbird would (base64 / quoted-printable, then the charset). On a Thunderbird whose `getFull()` does not know `decodeContent`, the first refused read turns it off and the plain read decodes as before. Only if the message is encrypted (`decryptionStatus: "skipped"`, or an encrypted MIME part / PGP block that Thunderbird's own check missed) is it read again with `{decrypt: true}` (Thunderbird 125+), which returns the **decrypted** MIME tree: Thunderbird then parses the message keeping the attachments, decrypts it, writes it out again and parses it again. A message whose subject is a placeholder (`...`, `[...]`, `Encrypted Message`, `p≡p`: a protected subject) is almost certainly encrypted, so it goes straight to the decrypting read: one read and two parses instead of two reads and three. The summary in the log gives the time of the search and the number of decrypting reads, for comparing.
 - **Subject:** encrypting clients hide the real subject. Thunderbird sends `...` as the visible subject and puts the real one in "protected headers" inside the encrypted part. `extractSubject()` takes the subject from there, so encrypted subjects are searched and shown correctly.
 - **Filters:** for the same reason, the Subject and Has-attachments filters are checked after decryption. Attachments are counted on the decrypted MIME tree (`countAttachments()` in `lib/body.js`), and the count is saved with the text. Only the dates are passed to `messages.query()`, because the Date header is never encrypted.
 - **What Thunderbird decrypts:** PGP/MIME, inline PGP (`-----BEGIN PGP MESSAGE-----` in the text) and S/MIME. It uses only keys and certificates that are in Thunderbird itself (OpenPGP Key Manager, Certificate Manager). Keys that exist only in GnuPG (`~/.gnupg`) are not used. Decryption for extensions never asks the user anything (`MimeTreeDecrypter({disablePrompts: true})` in Thunderbird's `ExtensionMessages.sys.mjs`).
 - **When decryption fails** the body cannot be searched. The subject still is, so a message whose subject is not protected can still match (shown with ⚠️). Thunderbird reports failures in two ways, and `readMessage()` in `lib/reader.js` handles both:
   - `decryptionStatus: "fail"` with no body parts. This happens when Thunderbird has no access to its keys, e.g. a **Primary Password** is set and not yet entered (`Services.logins.isLoggedIn` is false; opening any encrypted message in Thunderbird unlocks it). It also happens when S/MIME decryption fails.
-  - **An exception** (`Error reading message N`), for PGP/MIME messages encrypted to a key Thunderbird does not have. The plain read already showed the message is encrypted, so it counts as not decrypted rather than as a read error. (If the plain read fails, e.g. S/MIME without `smime-type`, the decrypting read is tried anyway; only when both fail is it a read error.)
+  - **An exception** (`Error reading message N`), for PGP/MIME messages encrypted to a key Thunderbird does not have. The plain read (done after it, for a placeholder subject) shows the message is encrypted, so it counts as not decrypted rather than as a read error. (If the plain read fails, e.g. S/MIME without `smime-type`, the decrypting read is tried anyway; only when both fail is it a read error.)
   - An inline PGP block still present after decryption could not be decrypted. It is removed before matching, so random letters of the ciphertext do not match.
 - After the search, the page lists every encrypted message that could not be decrypted, with the reason. Click one to open it in Thunderbird and see the error there.
 
@@ -51,23 +51,25 @@ The background page (persistent MV2: Thunderbird never stops it) keeps a saved l
   - events (new, moved, copied, deleted mail; flag changes; folders created, renamed, moved, deleted; accounts) are applied at once and mark their folder "dirty". Flag changes only update the flags;
   - dirty folders get the same check 30 s after the last event, and before each search (the search waits for it at most 1.5 s);
   - one minute after startup, folders that were not in Thunderbird's folder tree yet get the startup check too.
-- **Verify & repair** (button under the search form, and once a week, never during startup) lists every folder again and makes the index match it. What it fixes is mail the updates missed, so after normal use it should find no differences; it reports the ones it finds in the activity log, with a few examples. It also removes folders that no longer exist (renamed or deleted while Thunderbird was closed), after asking Thunderbird whether each one is really gone.
+- **Verify & repair** (in the add-on's options, and once a week, never during startup) lists every folder again and makes the index match it. What it fixes is mail the updates missed, so after normal use it should find no differences; it reports the ones it finds in the activity log, with a few examples. It also removes folders that no longer exist (renamed or deleted while Thunderbird was closed), after asking Thunderbird whether each one is really gone.
 - **When Thunderbird can't read a folder** (its summary file is out of date), `messages.query()` does not fail: it logs `NS_MSG_ERROR_FOLDER_SUMMARY_OUT_OF_DATE` and returns no messages, and `getFolderInfo()` fails. The index then leaves that folder as it is, warns once in the log, and tries again at the next check. A listing that returns clearly fewer messages than Thunderbird counts is treated the same way, so a folder that is momentarily unreadable never empties the index. Opening the folder in Thunderbird rebuilds its summary. (Today's live search silently skips such folders too.)
 - **The log.** Index entries start with "Index:". They go to the background page's console (`about:debugging` → Inspect on the add-on) and to the activity log of any open search page.
-- **Delete index** (button under the search form, with confirmation) empties the whole database, texts included, and builds it again from scratch.
+- **Delete index** (in the add-on's options, with a confirmation in the page) empties the whole database, texts included, and builds it again from scratch.
+- **Where the two actions are:** Add-ons Manager → Smart Search → Options (`options/options.html`), also opened by **Index settings…** in the search page's status bar. They are not next to the search, so that a click made by mistake cannot delete the index. The options page shows the same status line as the search page.
 
 ## The text index
 The extracted subject and body of each message (the same text the live search reads, from `lib/reader.js`), saved in the `texts` store with the same key as the message. Each text also records whether the message was encrypted and decrypted, its number of attachments, and the extractor version.
 - **Encrypted mail** that Thunderbird decrypts is saved like plain mail: the decrypted text is on disk, in the profile, until **Delete index** or uninstall (decided in [TODO.md](TODO.md), step 4). Never saved: mail that could not be decrypted (the keys may be unlocked later, e.g. after the Primary Password is entered) and mail with only its headers downloaded. Both are read live at every search, as before.
-- **First build** (an empty index: first run, or Delete index): the texts are read **while the list of messages is built**, from the headers the list announces as it adds them (`onFirstBuild()` → `texts.firstBuild()`): no wait, and no second listing of every folder. The announced messages wait in a priority queue, Junk and Trash last, then newest first, so the order is newest first among the messages listed so far. Each message is read once, even when it is in several folders.
-- **Pass at startup** (an index already built): 30 s after Thunderbird starts (and after the startup check of the list), every folder is listed, and the messages without a text are read, newest first, Junk and Trash last. It also resumes an interrupted first build: the texts already saved are skipped.
+- **First build** (an empty index: first run, or Delete index): the texts are read **while the list of messages is built**, from the headers the list announces as it adds them (`onFirstBuild()` → `texts.firstBuild()`): no wait, and no second listing of every folder. The announced messages wait in a priority queue: Junk and Trash last, encrypted messages (placeholder subject) after the other ones, then newest first, so the order is newest first among the messages listed so far. Each message is read once, even when it is in several folders.
+- **Pass at startup** (an index already built): 30 s after Thunderbird starts (and after the startup check of the list), every folder is listed, and the messages without a text are read, newest first, encrypted messages (placeholder subject) after the other ones, Junk and Trash last. Encrypted messages take the longest to read: this way almost all the plain mail is indexed much sooner (the total time is the same, and messages not indexed yet are searched live). It also resumes an interrupted first build: the texts already saved are skipped.
 - **Reads at a time:** 4 while you use Thunderbird, 8 when it is idle or the screen is locked (no input for 60 s, `idle` permission, which asks for nothing at install or update). `getFull()` parses on Thunderbird's main thread, so more reads would gain little and make the window stutter.
 - **Differential updates:**
   - every copy the list adds (new mail, moves, the startup check, Verify & repair) is read before the rest, unless its message already has a text (a move, a Gmail label);
   - when you search, the dirty folders are checked first (as for the list), and the texts the search had to read live are sent to the background page and saved, so the next search finds them in the index;
   - while a search runs, the text index starts no new read.
 - **New extractor:** `EXTRACTOR_VERSION` in `lib/body.js` is saved with every text. When a change to the extraction raises it, the old texts are extracted again in the background, after the missing ones. Until then the search uses them.
-- **Failures:** a message that cannot be read, cannot be decrypted, or has only its headers is skipped until the next start (never retried in a loop). It is still searched live. The log gets one summary per pass, with examples.
+- **Failures:** a message that cannot be read or has only its headers is skipped until the next start (never retried in a loop). A message that cannot be decrypted is remembered across restarts (`meta` record `undecryptable`, with the time of the attempt) and tried again after 7 days, or at once when a search decrypts one of them (the keys were unlocked, e.g. the Primary Password was entered): without this, every start read each of them twice and failed again. All of them are still searched live. The log gets one summary per pass, with examples.
+- **Speed in the log:** every minute during a pass, and at its end, one line such as `Index: text index (startup): 6000 read in 410 s (14.6/s, 8 at a time); encrypted 35 % (decrypting read avg 180 / p95 600 ms, 120 not decrypted); plain read avg 40 / p95 120 ms; size avg 90 / p95 400 KB; extraction avg 2.1 ms (900 HTML parts); paused for searches 12 s.` It tells where the time goes on a real profile.
 - **The search:** Thunderbird still lists the candidates (so mail missing from the saved list is never missed). Then a Worker (`lib/text-search-worker.js`) does three things:
   1. finds which candidates have a saved text, and the others are read live right away;
   2. reads the saved texts a page at a time (or only the candidates', when they are few), never all of them at once;
@@ -105,12 +107,20 @@ Hack-week/
 │   ├── build.py         builds the .xpi and updates.json into dist/
 │   └── bump_version.py  writes a new, higher version into manifest.json
 ├── .github/workflows/
-│   └── release.yml      manual release (Actions → Release → Run workflow)
+│   ├── release.yml      manual release (Actions → Release → Run workflow)
+│   └── tests.yml        the tests of jtest/ on every push to main and every pull request
 ├── search/              user interface        (Person B)
 │   ├── search.html
 │   ├── search.css
+│   ├── theme.css        Thunderbird's design tokens and controls (search and options pages)
 │   ├── search.js
+│   ├── index-status.js  the index status in words (search and options pages)
 │   └── log-panel.js     activity log panel (Log button in the toolbar)
+├── options/             the add-on's options: index status, Verify & repair, Delete index
+│   ├── options.html
+│   ├── options.css
+│   └── options.js
+├── jtest/               tests (not in the .xpi): unit, integration, real Thunderbird
 └── lib/                 search engine         (Person A, query.js: Person B)
     ├── matchers.js      matching, snippets, matchText() (also runs in the Worker)
     ├── body.js          text, subject and attachments from the MIME tree
@@ -130,6 +140,7 @@ Hack-week/
 Tells Thunderbird what the extension is.
 - `permissions`: `messagesRead` to read messages, `accountsRead` to read accounts and folders, `unlimitedStorage` so that the saved index is never evicted (a permission with no install prompt, as far as we know: check it on the next update).
 - `browser_action`: the toolbar button.
+- `options_ui`: the options page (`options/options.html`), shown in the Add-ons Manager.
 - `background`: the always-running page `background.html` (`persistent: true`), which loads `background.js` as an ES module so it can import `lib/indexer.js`.
 - `strict_min_version: 128.0.1`: minimum Thunderbird version. Decrypting in `messages.getFull()` needs Thunderbird 125+, and 128 is the matching ESR; `messages.query()` accepts a list of folders from 128.0.1. To switch to `manifest_version: 3`, rename `browser_action` to `action`, in both `manifest.json` and `background.js`.
 - `id`: the extension's identifier. **Never change it** after the first install: Thunderbird matches updates by this ID.
@@ -138,11 +149,11 @@ Tells Thunderbird what the extension is.
 ### `background.html` and `background.js`
 - When the button is clicked, opens `search/search.html` in a new tab.
 - Creates the indexer (`lib/indexer.js`) and the text indexer (`lib/text-indexer.js`), registers the indexer's event listeners **first** (Thunderbird does not replay events fired before the listeners exist), then starts both. The indexer passes every copy it adds to the text indexer (`onAdded`).
-- Open search pages connect a port named `smartSearch.page`. Through it they get the index status (`smartSearch.indexStatus`: the list, with the text index in `status.text`) and the index log entries (`smartSearch.log`), and they say when a search starts and ends (`smartSearch.searching`: the text index pauses). Ports rather than `runtime.sendMessage()`, which logs an error in the console whenever no page is open.
-- Answers four requests from the search page (`runtime.sendMessage`):
+- Open search pages connect a port named `smartSearch.page`, the options page one named `smartSearch.options`. Through it they get the index status (`smartSearch.indexStatus`: the list, with the text index in `status.text`) and the index log entries (`smartSearch.log`), and they say when a search starts and ends (`smartSearch.searching`: the text index pauses). Ports rather than `runtime.sendMessage()`, which logs an error in the console whenever no page is open.
+- Answers four requests from the search page and the options page (`runtime.sendMessage`):
   - `smartSearch.index.prepare`: before a search, whether the saved index can give the candidates of the folders searched (`prepareSearch()`, waiting at most `budgetMs` for the dirty folders);
-  - `smartSearch.index.verify`: Verify & repair, answered with its result; the text index then lists again;
-  - `smartSearch.index.delete`: Delete index;
+  - `smartSearch.index.verify`: Verify & repair (options page), answered with its result; the text index then lists again;
+  - `smartSearch.index.delete`: Delete index (options page);
   - `smartSearch.texts.store`: texts a search read live, to save.
 
 ### `search/search.html` (Person B)
@@ -156,14 +167,14 @@ The search page, laid out like Thunderbird's own window. The form has `autocompl
   - the chips row `#chips` under it;
 - the thin `#progress` bar;
 - the results `#results`, as cards like the message list's cards view: sender and date, subject (with a lock icon for encrypted mail) and folders, then the snippets. `#undecrypted` lists the encrypted messages that could not be decrypted;
-- the **status bar**: the search status `#status`, and the index status (`#indexStatus`, the size on disk `#indexSize`, the `#indexVerify` and `#indexDelete` buttons). Long texts are cut; the tooltip has all of it.
+- the **status bar**: the search status `#status`, and the index status (`#indexStatus`, the size on disk `#indexSize`, and `#indexSettings`, which opens the options page with Verify & repair and Delete index). Long texts are cut; the tooltip has all of it.
 
 The engine also supports a regex mode and "any word"; the page does not show them. The other filters are typed in the search box.
 
 **TODO:** add the "fuzzy" option (phase 2).
 
-### `search/search.css` (Person B)
-Thunderbird's look: the colors, sizes and states are Thunderbird 140's design tokens (`--layout-background-*`, `--layout-color-*`, `--layout-border-*`, 3 px radius, the system accent `AccentColor`), with `light-dark()` for the dark theme and the system colors in high-contrast mode. System font (`font: message-box`); icons are inline 16 px SVGs, not emoji.
+### `search/search.css` and `search/theme.css` (Person B)
+`theme.css` holds what the search page and the options page share (design tokens, buttons, menus); `search.css` imports it. Thunderbird's look: the colors, sizes and states are Thunderbird 140's design tokens (`--layout-background-*`, `--layout-color-*`, `--layout-border-*`, 3 px radius, the system accent `AccentColor`), with `light-dark()` for the dark theme and the system colors in high-contrast mode. System font (`font: message-box`); icons are inline 16 px SVGs, not emoji.
 
 ### `search/search.js` (Person B)
 Connects the form to the search engine.
@@ -174,8 +185,14 @@ Connects the form to the search engine.
 - `renderResult()` shows the subject (🔒 for decrypted messages) and sender, date and folders (the first 3, all of them in the tooltip), plus the snippets with `<mark>` around the matched text. Clicking a result (or pressing Enter) opens the message with `messenger.messageDisplay.open()`. A result found through the saved index has no MessageHeader: `resolveMessage()` looks it up first, in each folder holding a copy; if it is gone, the result says so.
 - Progress bar and status line from `onProgress` ("Listing messages… N of M" while Thunderbird lists them, then "Searching… N of M messages checked (K from the text index)" with the duplicate copies skipped), with live counts of encrypted messages decrypted / not decrypted. At the end, `#undecrypted` lists the encrypted messages that could not be decrypted (clickable), with the reason and what to check.
 - `inspectSelected()` gets the messages selected in Thunderbird's mail tab (`mailTabs.getSelectedMessages()`) and passes them to `inspectMessage()`.
-- `initIndex()` connects to the background page: `showIndexStatus()` keeps the index line up to date (first build progress, counts, last Verify & repair, text index, size on disk), index log entries are added to the activity log, and the Verify & repair and Delete index buttons ask the background page to run them. Each search gets `prepareIndex()`, which asks the background page (`smartSearch.index.prepare`) whether the saved index can give the candidates; the background page first checks the dirty folders (at most `INDEX_CATCH_UP_BUDGET_MS`, 1.5 s). The port also tells the background page when a search starts and ends.
+- `initIndex()` connects to the background page: `showIndexStatus()` keeps the index line up to date (first build progress, counts, last Verify & repair, text index, size on disk; the words come from `describeIndexStatus()` in `search/index-status.js`), index log entries are added to the activity log, and **Index settings…** opens the options page (`runtime.openOptionsPage()`). Each search gets `prepareIndex()`, which asks the background page (`smartSearch.index.prepare`) whether the saved index can give the candidates; the background page first checks the dirty folders (at most `INDEX_CATCH_UP_BUDGET_MS`, 1.5 s). The port also tells the background page when a search starts and ends.
 - **Security rule:** always use `textContent` or `createElement`, **never** `innerHTML` with text coming from emails.
+
+### `search/index-status.js` (Person B)
+`describeIndexStatus(status)` turns the status sent by the background page into the status line, and says whether Verify & repair and Delete index can run now; `formatBytes()`, `count()`, `formatDate()`. No DOM: used by both pages, and tested in Node.
+
+### `options/options.html`, `options.css`, `options.js`
+The add-on's options page (Add-ons Manager → Smart Search → Options): the index status line and size on disk (port `smartSearch.options`), **Verify & repair** with its result, and **Delete index…**, which first shows a confirmation in the page ("Delete and rebuild" / "Cancel"; `window.confirm()` is not reliable in options shown inside the Add-ons Manager). The buttons are disabled while the index starts or builds, and while one of the two actions runs.
 
 ### `search/log-panel.js` (Person B)
 The activity log panel (see [the activity log](#checking-that-encrypted-mail-is-really-read-the-activity-log)). `initLogPanel({onInspect})` connects it; `openLog(tab, encryptedFilter)` opens it on a tab. It renders the newest 1500 matching entries; the filter reaches older ones.
@@ -192,14 +209,16 @@ Decides whether and where a text matches the query.
 - No DOM and no `messenger.*`: the module also runs in the Worker.
 
 ### `lib/body.js` (Person A)
-- `extractText(fullMessage)` takes the result of `messenger.messages.getFull()` and returns the body text. It walks all nested `parts` and skips attachments. In `multipart/alternative` it prefers `text/plain` and otherwise converts `text/html` to text (`messengerUtilities.convertToPlainText()` when available, otherwise a `DOMParser` fallback).
+- `decodeRawContent(fullMessage)` turns a tree read with `getFull(id, {decodeContent: false})` into the tree `getFull()` returns by default: the text parts that are not attachments get their `body` (base64 or quoted-printable decoded as jsmime does, then the charset with `TextDecoder`; without a charset the bytes stay as they are, as in Thunderbird), and every `rawBody` is dropped.
+- `extractText(fullMessage, stats)` takes the result of `messenger.messages.getFull()` and returns the body text (`stats.htmlParts` counts the HTML parts converted). It walks all nested `parts` and skips attachments. In `multipart/alternative` it prefers `text/plain` and otherwise converts `text/html` to text (`messengerUtilities.convertToPlainText()` when available, otherwise a `DOMParser` fallback).
 - `extractSubject(fullMessage, headerSubject)` returns the real subject, including the protected subject of encrypted messages (see [Encrypted email](#encrypted-email)).
 - `describeStructure(fullMessage)` returns a readable outline of the MIME tree for the log, marking the parts the search reads.
 - `countAttachments(fullMessage)` counts files and attached emails, not the body parts, signatures, or the ciphertext of a message that was not decrypted.
 - `EXTRACTOR_VERSION`: raise it when a change here changes the extracted text; the text index then extracts the saved texts again.
 
 ### `lib/reader.js` (Person A)
-- `readMessage(message)` reads a message with `getFull()`, decrypting only when it is encrypted (see [Encrypted email](#encrypted-email)); `analyzeMessage(message)` adds the real subject, the body text and the attachment count. Used by the live search and by the text index, so both extract the same text.
+- `readMessage(message, stats)` reads a message with `getFull()`: a raw plain read first, decrypting only when it is encrypted, and straight to the decrypting read for a placeholder subject (see [Encrypted email](#encrypted-email)); `analyzeMessage(message, stats)` adds the real subject, the body text and the attachment count. Used by the live search and by the text index, so both extract the same text.
+- `newReadStats()` creates the measurements both fill: time of each plain and decrypting read, outcome (`none` / `success` / `fail`), time of reading and extracting each message, text length, message size (`MessageHeader.size`), HTML parts. `summarize(values)` gives average, p95 and maximum.
 - `textRecord(key, message, analysis)` is the `texts` record to save, or `null` when the text must not be saved (decryption failed, headers only).
 
 ### `lib/index-db.js` (Person A)
@@ -208,7 +227,7 @@ The saved index in IndexedDB (database `smart-search-index`, version 2, see [The
 - `locations` (one record per copy, key `accountId \0 folderPath \0 headerMessageId \0 size`, indexes `folder` and `message`);
 - `texts` (same key as `messages`, index `v` = extractor version);
 - `folders` (per folder: Thunderbird's count at the last check, `offset`, date `watermark`, `complete`);
-- `meta` (`builtAt`, `lastVerify`).
+- `meta` (`builtAt`, `lastVerify`, `undecryptable`: the messages not decrypted, with the time of the attempt).
 
 A text exists only for a message in `messages`: texts are stored only for known messages, and removed with them.
 - `keyOf(messageHeader)` is the message key of a MessageHeader (or `null`). `copyOf(messageHeader)` turns a MessageHeader into the record of one copy (or `null` without a Message-ID or folder).
@@ -240,7 +259,7 @@ Keeps the text index up to date (see [The text index](#the-text-index)). `create
 - `setSearching(page, active)`: pauses while a search runs;
 - `rescan()`, `reset({after})` (Delete index), `updateCount()` (the number of texts, from the store's totals) and `status()`.
 
-It reads with `analyzeMessage()` (4 at a time, 8 while Thunderbird is idle: `idle.onStateChanged`) and writes in batches of 200 with `putTexts()`, one write after the other.
+It reads with `analyzeMessage()` (4 at a time, 8 while Thunderbird is idle: `idle.onStateChanged`) and writes in batches of 200 with `putTexts()`, one write after the other. Each pass measures its reads (`newReadStats()`) and logs its speed every minute and at its end. The messages not decrypted are kept in the `undecryptable` meta record (written at most every 10 s): a pass leaves out those tried less than 7 days ago, and `storeFromSearch()` reads them all again when a search uploads the decrypted text of one of them.
 
 ### `lib/text-search-worker.js` (Person A)
 The Worker started by `search()` for each search. It gets the candidates' keys in rank order and the search options. It answers in four messages:
@@ -293,6 +312,17 @@ export async function* search({ onProgress }) {
 }
 ```
 `onProgress` is called after every message read live and after every batch checked in the text index, including when nothing matched. While Thunderbird lists (`listing: true`), `listed` grows toward `listTotal` (the folder counts, 0 until known). Then `done` grows toward `total`, the messages to check; `cached` of them come from the text index; `duplicates` copies are skipped. `notDecrypted` is `[{message, reason}]` for the encrypted messages whose body could not be searched. It is the same array in every update.
+
+## Tests
+In `jtest/` (not packaged in the .xpi); `jtest/README.md` says how to run them.
+- `npm test` (in `jtest/`, Node 22+): unit tests of the pure modules and integration tests of the index, the text indexer and the search, with a fake Thunderbird API and `fake-indexeddb`.
+- `jtest/thunderbird/run.sh`: the extension in real headless Thunderbird, with a throwaway profile. It makes a test copy of the extension with a driver (`driver.js`) in the background page, `page-test.js` in the search page and `options-test.js` in the options page. It takes about 75 s. The driver runs these phases:
+  - `generated`: about 300 generated messages, searched live, from the text index and with candidates from the index, all with the same results. It also covers delete and move, import without events, and the real search page. The first text pass is checked read by read: one raw plain read per plain message, the decrypting read first for a `...` subject. The pass also leaves the undecryptable message in the meta record and logs its speed line.
+  - `corpus`: the MIME fixtures in `jtest/thunderbird/corpus/`, checked against `expected.json`, live and from the text index.
+  - `crypto`: S/MIME and OpenPGP keys and messages that `run.sh` generates; nothing private is committed. They are decrypted for real: PGP/MIME, inline PGP, and S/MIME. The S/MIME protected subject is skipped: Thunderbird's `getFull()` keeps only the `Content-*` headers of the decrypted part, so the real subject is not there.
+  - `raw`: every message of the profile, read raw (`decodeContent: false`) and decoded by `decodeRawContent()`, compared with Thunderbird's own decoding (trees and extracted text). Thunderbird 128 has no `decodeContent`: there the check is that the reader fell back and said so once.
+  - `options`: the options page. Verify & repair; Delete index… with Cancel and Escape, which must delete nothing; then Delete and rebuild, which must give the same index and the same undecryptable messages again.
+- `.github/workflows/tests.yml` runs both on every push to `main` and every pull request: Node on the current LTS, and Thunderbird 128 ESR (the oldest supported) and the current ESR, from Mozilla's tarballs.
 
 ## How to try the extension
 1. In Thunderbird, open `about:debugging` (or **Tools → Developer Tools → Debug Add-ons**).

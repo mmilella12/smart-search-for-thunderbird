@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 PACKAGE_NAME = "smart-search"
 # Files and folders that go inside the .xpi (paths relative to the repo root).
-CONTENTS = ["manifest.json", "background.html", "background.js", "lib", "search"]
+CONTENTS = ["manifest.json", "background.html", "background.js", "lib", "search", "options"]
 
 
 def build_xpi(xpi_path: Path) -> None:

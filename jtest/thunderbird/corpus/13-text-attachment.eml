@@ -1,0 +1,22 @@
+Message-ID: <text-attachment@corpus.smartsearch.test>
+Date: Sat, 14 Jan 2023 21:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Notes as a file
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed-13"
+
+--mixed-13
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+The notes are in the attached file, textattachbody.
+
+--mixed-13
+Content-Type: text/plain; charset=UTF-8; name="notes.txt"
+Content-Disposition: attachment; filename="notes.txt"
+Content-Transfer-Encoding: 7bit
+
+These notes are a file, not the body: textattachsecret.
+
+--mixed-13--

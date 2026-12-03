@@ -1,0 +1,78 @@
+/* Thunderbird's look, shared by the search page and the options page: the
+   colors, sizes and states below are Thunderbird 140's design tokens
+   (layout.css, colors.css, variables.css in omni.ja), so the pages match the
+   app in light and dark mode. The accent is the system's (AccentColor), as in
+   Thunderbird. */
+:root {
+  color-scheme: light dark;
+  --gray-05: #fafafa; --gray-10: #f4f4f5; --gray-20: #e4e4e7; --gray-30: #d4d4d8; --gray-40: #a1a1aa;
+  --gray-50: #71717a; --gray-60: #52525b; --gray-70: #3f3f46; --gray-80: #27272a; --gray-90: #18181b;
+
+  --layout-background-0: light-dark(#fff, var(--gray-90));
+  --layout-background-1: light-dark(var(--gray-05), var(--gray-80));
+  --layout-background-2: light-dark(var(--gray-10), var(--gray-70));
+  --layout-background-3: light-dark(var(--gray-20), var(--gray-60));
+  --layout-background-4: light-dark(var(--gray-30), var(--gray-50));
+  --layout-color-1: light-dark(var(--gray-90), var(--gray-10));
+  --layout-color-2: light-dark(var(--gray-70), var(--gray-30));
+  --layout-color-3: var(--gray-50);
+  --layout-border-0: light-dark(var(--gray-30), var(--gray-70));
+  --layout-border-1: light-dark(var(--gray-40), var(--gray-60));
+
+  --accent: AccentColor;
+  --accent-text: AccentColorText;
+  --radius: 3px;
+  --button-background: var(--layout-background-3);
+  --button-hover: light-dark(var(--layout-background-2), var(--layout-background-4));
+  --button-active: light-dark(var(--layout-background-4), var(--layout-background-2));
+  --button-border: light-dark(var(--layout-border-1), var(--gray-50));
+  --primary-border: color-mix(in srgb, var(--accent) 85%, black);
+  --primary-hover: color-mix(in srgb, var(--accent) 80%, black);
+  --primary-active: color-mix(in srgb, var(--accent) 70%, black);
+  --toolbar-hover: color-mix(in srgb, currentColor 10%, transparent);
+  --toolbar-hover-border: color-mix(in srgb, currentColor 30%, transparent);
+  --toolbar-active: color-mix(in srgb, currentColor 20%, transparent);
+  --pressed: light-dark(color-mix(in srgb, var(--accent) 14%, var(--layout-background-0)),
+                        color-mix(in srgb, var(--accent) 28%, var(--layout-background-0)));
+  --card-background: var(--layout-background-0);
+  --card-hover: light-dark(color-mix(in srgb, var(--accent) 4%, var(--card-background)),
+                           color-mix(in srgb, var(--accent) 8%, var(--card-background)));
+  --card-selected: light-dark(color-mix(in srgb, var(--accent) 9%, var(--card-background)),
+                              color-mix(in srgb, var(--accent) 18%, var(--card-background)));
+
+  /* Names used by the log panel and the chips. */
+  --muted: var(--layout-color-3);
+  --border: var(--layout-border-0);
+  --hover: var(--layout-background-2);
+  --panel-bg: var(--layout-background-0);
+  --mark: light-dark(#ffe066, #8a6d00);
+  --mark-text: light-dark(inherit, #fff);
+  --warn: light-dark(#b35900, #ffb35c);
+  --warn-bg: light-dark(#fff4e5, #3a2a14);
+  --error: light-dark(#c50042, #ff7a9e);
+  --error-bg: light-dark(#ffe9ef, #3d1622);
+  --ok: light-dark(#057a3b, #54d68f);
+  --shadow: light-dark(0 2px 12px rgba(0, 0, 0, .18), 0 2px 12px rgba(0, 0, 0, .6));
+}
+
+* { box-sizing: border-box; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* --- Buttons, fields, menus (Thunderbird's in-content controls) ----------- */
+button, select {
+  font: inherit; color: var(--layout-color-1);
+  min-height: 28px; padding: 3px 10px; border: 1px solid var(--button-border); border-radius: var(--radius);
+  background: var(--button-background); cursor: pointer;
+}
+button:hover:not(:disabled), select:hover { background: var(--button-hover); }
+button:active:not(:disabled) { background: var(--button-active); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--primary-border); }
+button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+button.primary:active:not(:disabled) { background: var(--primary-active); }
+button.flat { background: transparent; border-color: transparent; }
+button.flat:hover:not(:disabled) { background: var(--toolbar-hover); border-color: var(--toolbar-hover-border); }
+select {
+  appearance: none; padding-inline-end: 26px;
+  background: var(--layout-background-0) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2371717a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") no-repeat right 6px center;
+}

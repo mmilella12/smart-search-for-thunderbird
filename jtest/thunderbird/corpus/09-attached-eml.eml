@@ -1,0 +1,31 @@
+Message-ID: <attached-eml@corpus.smartsearch.test>
+Date: Tue, 10 Jan 2023 17:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Fwd: Original question
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed-09"
+
+This is a multi-part message in MIME format.
+--mixed-09
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+See the attached message, outerbodyword.
+
+--mixed-09
+Content-Type: message/rfc822; name="Original question.eml"
+Content-Disposition: attachment; filename="Original question.eml"
+
+Message-ID: <attached-inner@corpus.smartsearch.test>
+Date: Mon, 09 Jan 2023 08:00:00 +0100
+From: Carol Example <carol@example.com>
+To: Alice Example <alice@example.com>
+Subject: Original question innersubjectword
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+The body of the attached email: innerattachedword.
+
+--mixed-09--

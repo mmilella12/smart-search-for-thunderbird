@@ -3,6 +3,7 @@ import { inspectMessage, resolveMessage, search } from "../lib/search.js";
 import { addDateRange, describeDateRange, parseQuery } from "../lib/query.js";
 import { errorText, log } from "../lib/log.js";
 import { initLogPanel } from "./log-panel.js";
+import { count, describeIndexStatus, formatBytes, formatDate } from "./index-status.js";
 
 const $ = (id) => document.getElementById(id);
 const MAX_INSPECTED = 20;
@@ -142,8 +143,10 @@ async function inspectSelected() {
 
 /**
  * The saved index is kept by the background page (lib/indexer.js). This page
- * shows its status, offers Verify & repair, and shows the background page's
- * index log entries in the activity log.
+ * shows its status and the background page's index log entries in the
+ * activity log. Verify & repair and Delete index are in the add-on's options
+ * (options/options.html), away from the search, so that a click cannot delete
+ * the index by mistake: "Index settings" opens them.
  */
 function initIndex() {
   // The background page sends the status right away, then every change.
@@ -154,31 +157,21 @@ function initIndex() {
       log[message.level](message.text, message.details);
     }
   });
-  $("indexVerify").addEventListener("click", async () => {
-    $("indexVerify").disabled = true;
-    try {
-      // The result is logged by the background page and shown in the status line.
-      await messenger.runtime.sendMessage({ type: "smartSearch.index.verify" });
-    } catch (error) {
-      log.error(`Verify & repair failed: ${errorText(error)}`);
-    } finally {
-      $("indexVerify").disabled = false;
-    }
+  $("indexSettings").addEventListener("click", () => {
+    messenger.runtime.openOptionsPage().catch((error) => log.error(`Could not open the index settings: ${errorText(error)}`));
   });
-  $("indexDelete").addEventListener("click", async () => {
-    if (!confirm("Delete the saved index (the list of messages and their text) and build it again from scratch?\n\n"
-      + "Until the text is indexed again, searches read the messages live, as without an index.")) return;
-    $("indexDelete").disabled = true;
-    try {
-      // Resolves once the list of messages is built again; the text follows in the background.
-      await messenger.runtime.sendMessage({ type: "smartSearch.index.delete" });
-    } catch (error) {
-      log.error(`Delete index failed: ${errorText(error)}`);
-    } finally {
-      $("indexDelete").disabled = false;
-      showIndexSize(true);
-    }
-  });
+}
+
+/**
+ * @param {import("../lib/indexer.js").IndexStatus & {text?: import("../lib/text-indexer.js").TextStatus}} status
+ *   the list of messages, with the status of the text index in `text`
+ */
+function showIndexStatus(status) {
+  if (!status) return;
+  const { text } = describeIndexStatus(status);
+  $("indexStatus").textContent = text;
+  $("indexStatus").title = text; // the status bar may cut it
+  showIndexSize();
 }
 
 /**
@@ -196,79 +189,6 @@ function prepareIndex(folders) {
   });
 }
 
-/**
- * @param {import("../lib/indexer.js").IndexStatus & {text?: import("../lib/text-indexer.js").TextStatus}} status
- *   the list of messages, with the status of the text index in `text`
- */
-function showIndexStatus(status) {
-  if (!status) return;
-  const progress = status.foldersTotal ? ` ${count(status.foldersDone)} of ${count(status.foldersTotal)} folders` : "";
-  let text;
-  switch (status.state) {
-    case "starting":
-      text = "Index: starting…";
-      break;
-    case "building":
-      text = `Index: first build…${progress}, ${count(status.copies)} messages listed so far.`;
-      break;
-    case "updating":
-      text = `Index: checking for changes…${progress}.`;
-      break;
-    case "verifying":
-      text = `Index: Verify & repair running…${progress}.`;
-      break;
-    default: {
-      text = `Index: ${count(status.messages)} messages (${count(status.copies)} copies in ${count(status.folders)} folders).`;
-      const verified = status.lastVerify;
-      if (verified) {
-        text += ` Last Verify & repair ${formatDate(verified.time)}: `
-          + (verified.differences ? `${count(verified.differences)} differences fixed.` : "no differences.");
-        if (verified.errors) text += ` ${count(verified.errors)} folders could not be read (see the activity log).`;
-      }
-    }
-  }
-  if (status.error) text += ` Error: ${status.error}.`;
-  if (status.text && status.state !== "starting" && status.state !== "building") text += describeTextIndex(status.text, status.messages);
-  $("indexStatus").textContent = text;
-  $("indexStatus").title = text; // the status bar may cut it
-  $("indexVerify").disabled = ["starting", "building", "verifying"].includes(status.state);
-  $("indexDelete").disabled = status.state === "starting";
-  showIndexSize();
-}
-
-/**
- * The text index part of the status line: how many messages have their text
- * saved, and how many are not indexed yet (those are read live by a search).
- * @param {import("../lib/text-indexer.js").TextStatus} text
- * @param {number} messages messages in the index
- */
-function describeTextIndex(text, messages) {
-  const missing = Math.max(0, messages - text.texts);
-  const counts = `${count(text.texts)} indexed, ${count(missing)} not yet indexed`;
-  let line;
-  switch (text.state) {
-    case "waiting":
-      line = ` Text: ${counts} (indexing starts 30 s after Thunderbird starts).`;
-      break;
-    case "listing":
-      line = ` Text: ${counts}, listing the messages to index…`;
-      break;
-    case "indexing":
-      line = ` Text: ${counts} (indexing${text.rate ? `, ${text.rate} messages/s` : ""}…).`;
-      break;
-    case "paused":
-      line = ` Text: ${counts} (paused while searching).`;
-      break;
-    case "error":
-      line = ` Text: ${counts}. Error: ${text.error}.`;
-      break;
-    default:
-      line = missing ? ` Text: ${counts} (searched live).` : ` Text: all ${count(text.texts)} messages indexed.`;
-  }
-  if (text.skipped) line += ` ${count(text.skipped)} skipped this session (unreadable, not decrypted or not downloaded: see the activity log).`;
-  return line;
-}
-
 let sizeReadAt = 0;
 /** Shows how much disk space the add-on's data takes (almost all of it is the index). */
 async function showIndexSize(now = false) {
@@ -280,17 +200,6 @@ async function showIndexSize(now = false) {
   } catch {
     $("indexSize").textContent = "";
   }
-}
-
-function formatBytes(bytes) {
-  const units = ["bytes", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${value.toLocaleString(undefined, { maximumFractionDigits: unit < 2 ? 0 : 1 })} ${units[unit]}`;
 }
 
 /** Shows, while typing, the filters understood in the search box (lib/query.js). */
@@ -526,10 +435,6 @@ function duplicateCount(progress) {
   return progress.duplicates ? ` ${count(progress.duplicates)} duplicate copies (same message in several folders) skipped.` : "";
 }
 
-function count(number) {
-  return number.toLocaleString();
-}
-
 /** The search part of the status bar. The bar may cut a long text: the tooltip has all of it. */
 function setStatus(text) {
   $("status").textContent = text;
@@ -682,9 +587,4 @@ function appendSegments(parent, segments) {
       parent.append(text);
     }
   }
-}
-
-function formatDate(date) {
-  if (!date) return "";
-  return new Date(date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }

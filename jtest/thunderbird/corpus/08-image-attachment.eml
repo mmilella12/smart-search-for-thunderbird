@@ -1,0 +1,23 @@
+Message-ID: <image-attachment@corpus.smartsearch.test>
+Date: Mon, 09 Jan 2023 16:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Holiday photo
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed-08"
+
+--mixed-08
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+A photo from the imagebodyword trip.
+
+--mixed-08
+Content-Type: image/png; name="photo.png"
+Content-Disposition: attachment; filename="photo.png"
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLv
+AAAAAElFTkSuQmCC
+
+--mixed-08--

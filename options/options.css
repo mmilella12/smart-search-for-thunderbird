@@ -1,0 +1,24 @@
+/* Options page, in Thunderbird's look (../search/theme.css). It is shown
+   inside the Add-ons Manager, which sizes it to its content: no full-height layout. */
+@import url("../search/theme.css");
+
+body {
+  margin: 0; padding: 12px 16px 16px; max-width: 46rem;
+  font: message-box; color: var(--layout-color-1); background: var(--layout-background-0);
+}
+h1 { font-size: 1.25em; margin: 0 0 6px; }
+h2 { font-size: 1.05em; margin: 0 0 4px; }
+p { margin: 6px 0; }
+section { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--layout-border-0); }
+.hint { color: var(--layout-color-2); font-size: .92em; }
+#indexStatus { padding: 8px 10px; border-radius: var(--radius); background: var(--layout-background-1); }
+#indexSize:empty, .result:empty { display: none; }
+.result { font-size: .92em; }
+.result.error { color: var(--error); }
+.confirm {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px;
+  border: 1px solid var(--error); border-radius: var(--radius); background: var(--error-bg);
+}
+.confirm p { flex: 1 0 100%; margin: 0 0 4px; font-weight: 600; }
+button.danger { background: var(--error); color: #fff; border-color: color-mix(in srgb, var(--error) 80%, black); }
+button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--error) 85%, black); }

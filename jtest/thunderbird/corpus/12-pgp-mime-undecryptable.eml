@@ -1,0 +1,36 @@
+Message-ID: <pgp-mime-undecryptable@corpus.smartsearch.test>
+Date: Fri, 13 Jan 2023 20:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: ...
+MIME-Version: 1.0
+Content-Type: multipart/encrypted; protocol="application/pgp-encrypted"; boundary="enc-12"
+
+This is an OpenPGP/MIME encrypted message (RFC 4880 and 3156)
+--enc-12
+Content-Type: application/pgp-encrypted
+Content-Description: PGP/MIME version identification
+
+Version: 1
+
+--enc-12
+Content-Type: application/octet-stream; name="encrypted.asc"
+Content-Description: OpenPGP encrypted message
+Content-Disposition: inline; filename="encrypted.asc"
+
+-----BEGIN PGP MESSAGE-----
+
+hQEMA0vT835bt267AQf/aWx7/vPUuY2mkFKlL2sho4BmlWjtCLoPVSx6BbrIpC6w
+oBwlQhsiobiHYqU0/vxwOgE/FHRhSVhgGWr+gTWmwuFnrlZwz+vduF5IuBvFmboG
+lDPYILNgfsOQQdE5qbjet347NDQT7KHXGnKxgnbGNAXybF8ANG4WmGAyg/60B5e2
+7AC2Q/cI/c8Lh4PRH1dy41xlcV0V+bL8J4PmGwFpePPGvQ2mvjbfhB6Arn7bRhtF
+khTszBj7iW/l0uh3Xp4R4CRkPigXAMGWdVQBw+vywyvSHccDIg94/DTtiq0Ggl7O
+1r+KlUFg0K3qYpplU2BvhCPwB+kD3PrUXxcYrR+/ZNSvAQkCEJ4a5Vd2qTvZCaLB
+Nnk60B+TmYA5kSqZ2Vlvg1Dv0cNSBCEdZBlySJ9XC15hGhV65csNiC0lDCOoY9CE
+OJ5rU5HTiCdr/EbdectL6vf2P7/nSmfO7E9SzCgLgIvmcs/NNPoLjMsy2ktllE+T
+DxgXDYP6ZM5hW1HVHRc/QKbhUXmIFJJONLa4ZHKAjrfY3ReXO+GQtewgG5ju0fOJ
+4RT5qaG8eFJAIOH70KieUg==
+=WKm5
+-----END PGP MESSAGE-----
+
+--enc-12--

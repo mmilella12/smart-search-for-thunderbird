@@ -1,0 +1,25 @@
+Message-ID: <inline-pgp@corpus.smartsearch.test>
+Date: Thu, 12 Jan 2023 19:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Inline PGP
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+Text before the block: inlinepgpbefore.
+
+-----BEGIN PGP MESSAGE-----
+
+hQEMA0vT835bt267AQgAlU+xztLc9uPp2NFQNiFsnVXAvPXk7b2b2/97YXIy9Tg6
+2jH/Eu/NzWRWorUl6w3KLPl63+uFuGX2k7Be4Ua0nH4QJW0zEnmGpivgm4rFm6Ya
+p6j61ZQAZ5Peik8dzRi1YELrezpRRpirUSPeuyjgQ6PdPfq+R4KtxmpOAsNY4n70
+fLDrMGZ1u9BllMfAN4Se2RuFx5+RCqBsxjkx5mzw3dbAf3lCAJEnC30tyMVGKMp2
+A68JjnvQ9pX2+Tb+Z+Dq6Trk0mmSIF9k39KVm3MKBN57VUgD5U0qIRa0EHcjPJ9j
+R+fA2NIzljbRwdk3KaTGL7D6qrU4vuEnRBfuuHYb7tRjAQkCENE3eNBvI2mahXbw
+TsR+82psCPWzafAz6sGQRvZSQdbwkGmCiGDkVV4F7KDXTRvnuN0eUNdI4e7LroLQ
+ayibja/waqvOBcOndoGYbaqXGIXPgKuxg6vkZ57mIdwfyVNy
+=6D7K
+-----END PGP MESSAGE-----
+
+Text after the block: inlinepgpafter.

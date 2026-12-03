@@ -1,0 +1,91 @@
+# Runs the tests in jtest/ on every push to main and on every pull request.
+# - node: unit and integration tests in Node (fake Thunderbird API, fake-indexeddb).
+# - thunderbird: the extension in real headless Thunderbird with a generated
+#   mail corpus (jtest/thunderbird/run.sh), on the oldest supported ESR
+#   (manifest.json: strict_min_version 128.0.1) and on the current one.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    name: Node (unit + integration)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: jtest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: jtest/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  thunderbird:
+    name: Thunderbird ${{ matrix.version }} (headless)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: 128.14.0esr
+            archive: tar.bz2
+          - version: 140.17.0esr
+            archive: tar.xz
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the libraries of headless Thunderbird and the crypto tools of the corpus
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-0t64 libasound2t64 libdbus-glib-1-2 libx11-xcb1 libxtst6 libpci3 \
+            bzip2 xz-utils procps python3 curl libnss3-tools gnupg openssl
+
+      - name: Cache Thunderbird ${{ matrix.version }}
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: ~/thunderbird
+          key: thunderbird-${{ matrix.version }}-linux-x86_64
+
+      - name: Download Thunderbird ${{ matrix.version }}
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          URL: https://archive.mozilla.org/pub/thunderbird/releases/${{ matrix.version }}/linux-x86_64/en-US/thunderbird-${{ matrix.version }}.${{ matrix.archive }}
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/thunderbird.${{ matrix.archive }}" "$URL"
+          mkdir -p ~/thunderbird
+          tar -xf "$RUNNER_TEMP/thunderbird.${{ matrix.archive }}" -C ~/thunderbird
+
+      - name: Run the extension in headless Thunderbird
+        run: |
+          export THUNDERBIRD="$HOME/thunderbird/thunderbird/thunderbird"
+          "$THUNDERBIRD" --version
+          WORKDIR="$RUNNER_TEMP/tb-work" sh jtest/thunderbird/run.sh
+
+      - name: Keep the Thunderbird and key generation logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: thunderbird-${{ matrix.version }}-log
+          path: |
+            ${{ runner.temp }}/tb-work/tb.log
+            ${{ runner.temp }}/tb-work/keys/crypto.log
+          if-no-files-found: ignore

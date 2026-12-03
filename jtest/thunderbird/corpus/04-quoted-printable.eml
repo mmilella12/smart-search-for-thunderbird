@@ -1,0 +1,13 @@
+Message-ID: <quoted-printable@corpus.smartsearch.test>
+Date: Thu, 05 Jan 2023 12:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Quoted-printable test
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+Una riga lunga che viene spezzata dal quoted-printable: qpsoft=
+breakword e poi continua.
+Un qpcaff=C3=A8 al bar, grazie. Prezzo =E2=82=AC 2.
+Equals sign: a=3Db

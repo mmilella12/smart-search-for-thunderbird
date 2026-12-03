@@ -1,0 +1,29 @@
+Message-ID: <alternative@corpus.smartsearch.test>
+Date: Mon, 02 Jan 2023 09:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Meeting notes
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="alt-01"
+
+This is a multi-part message in MIME format.
+--alt-01
+Content-Type: text/plain; charset=UTF-8; format=flowed
+Content-Transfer-Encoding: 7bit
+
+Hi Bob,
+
+the corpusalpha budget review is on Thursday at 10.
+Bring the numbers.
+
+Alice
+
+--alt-01
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+<html><head><meta http-equiv="content-type" content="text/html; charset=UTF-8"></head>
+<body><p>Hi Bob,</p><p>the <b>corpusalpha</b> budget review is on Thursday at 10.<br>Bring the numbers.</p>
+<p>Alice</p><p style="color:#999">althtmlextra (only in the HTML version)</p></body></html>
+
+--alt-01--
