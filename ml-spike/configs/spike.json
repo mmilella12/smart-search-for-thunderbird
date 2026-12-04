@@ -1,0 +1,22 @@
+{
+  "phases": ["models", "delivery", "trialml"],
+  "runs": [
+    {"name": "granite-nbits8g", "modelId": "local/granite-nbits8-gathers8", "dtype": "q8", "wasm": "asyncify", "pool": "cls", "ref": "granite"},
+    {"name": "granite-q8pc", "modelId": "local/granite-constb-s8-pc", "dtype": "q8", "wasm": "asyncify", "pool": "cls", "ref": "granite", "speedTokens": [256], "speedBatches": [1, 4, 8]},
+    {"name": "granite-nbits8g-plainwasm", "modelId": "local/granite-nbits8-gathers8", "dtype": "q8", "wasm": "plain", "pool": "cls", "ref": "granite", "cosine": false, "speedTokens": [256], "speedBatches": [4]},
+    {"name": "gte-nbits8g", "modelId": "local/gte-nbits8-gathers8", "dtype": "q8", "wasm": "asyncify", "pool": "cls", "ref": "gte"},
+    {"name": "gte-q8-onnxcommunity", "modelId": "onnx-community/gte-multilingual-base", "dtype": "q8", "wasm": "asyncify", "pool": "cls", "ref": "gte", "speedTokens": [128, 256], "speedBatches": [1, 4, 8]},
+    {"name": "e5-q8", "modelId": "Xenova/multilingual-e5-small", "dtype": "q8", "wasm": "asyncify", "pool": "mean", "ref": "e5", "docPrefix": "passage: ", "queryPrefix": "query: ", "speedTokens": [256], "speedBatches": [1, 4, 8]},
+    {"name": "granite-fp32", "modelId": "ibm-granite/granite-embedding-107m-multilingual", "dtype": "fp32", "wasm": "asyncify", "pool": "cls", "ref": "granite", "cosine": false, "speedTokens": [256], "speedBatches": [4]}
+  ],
+  "delivery": {
+    "modelId": "onnx-community/gte-multilingual-base",
+    "revision": "2edbf5e672aab465f9ed4c154a8b61791c082c69",
+    "file": "onnx/model_quantized.onnx",
+    "sha256": "ab2bd164ebd8ca9003dc49a981b611e849b5d326f504c8873ba76e07fa6c0082",
+    "small": ["config.json", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"],
+    "fullDownload": true,
+    "run": {"name": "gte-q8-customcache", "modelId": "onnx-community/gte-multilingual-base", "dtype": "q8", "wasm": "asyncify", "pool": "cls", "ref": "gte", "cosine": false}
+  },
+  "trialML": {"modelId": "onnx-community/gte-multilingual-base"}
+}

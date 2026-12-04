@@ -1,0 +1,8 @@
+{
+  "manifest_version": 2,
+  "name": "ML spike",
+  "version": "0.0.1",
+  "browser_specific_settings": { "gecko": { "id": "ml-spike@smart-search.test", "strict_min_version": "128.0" } },
+  "permissions": ["unlimitedStorage", "trialML"],
+  "background": { "page": "background.html", "persistent": true }
+}

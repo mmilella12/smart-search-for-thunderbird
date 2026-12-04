@@ -1,0 +1,3 @@
+{"phases": ["models"], "runs": [
+  {"name": "smoke-gte-q8", "modelId": "onnx-community/gte-multilingual-base", "dtype": "q8", "wasm": "asyncify", "pool": "cls", "ref": "gte", "cosine": false, "speedTokens": [128], "speedBatches": [1]}
+]}

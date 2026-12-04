@@ -1,0 +1,11 @@
+{
+  "phases": ["models"],
+  "runs": [
+    {"name": "granite-fp32", "modelId": "ibm-granite/granite-embedding-107m-multilingual", "dtype": "fp32", "wasm": "plain", "pool": "cls", "ref": "granite", "speedTokens": [256], "speedBatches": [4]},
+    {"name": "granite-nbits8", "modelId": "local/granite-nbits8", "dtype": "q8", "wasm": "plain", "pool": "cls", "ref": "granite", "speedTokens": [256], "speedBatches": [4]},
+    {"name": "granite-nbits8-al1", "modelId": "local/granite-nbits8-al1", "dtype": "q8", "wasm": "plain", "pool": "cls", "ref": "granite", "speedTokens": [256], "speedBatches": [4]},
+    {"name": "granite-gathers8-only", "modelId": "local/granite-gathers8-only", "dtype": "q8", "wasm": "plain", "pool": "cls", "ref": "granite", "speedTokens": [256], "speedBatches": [4]},
+    {"name": "granite-nbits8-al1-gathers8", "modelId": "local/granite-nbits8-al1-gathers8", "dtype": "q8", "wasm": "plain", "pool": "cls", "ref": "granite", "speedTokens": [256], "speedBatches": [4]},
+    {"name": "granite-nbits8-gathers8", "modelId": "local/granite-nbits8-gathers8", "dtype": "q8", "wasm": "plain", "pool": "cls", "ref": "granite", "speedTokens": [256], "speedBatches": [4]}
+  ]
+}

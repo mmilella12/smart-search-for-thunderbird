@@ -1,0 +1,84 @@
+run-spike: Mozilla Thunderbird 140.7.1esr; config s7b-config.json
+run-spike: outcome done after 1024 s
+[TEST] Thunderbird 140.7.1; hardwareConcurrency 16; crossOriginIsolated=false SharedArrayBuffer=false Float16Array=true navigator.gpu=false caches=object
+[TEST] --- granite-fp32: ibm-granite/granite-embedding-107m-multilingual dtype=fp32 wasm=plain pool=cls
+[TEST] load granite-fp32: 2652 ms; inputs ["input_ids","attention_mask"] outputs ["logits","894"]; crossOriginIsolated=false SharedArrayBuffer=false navigator.gpu=false; network fetches during load: 1 ["moz-extension://618b77bd-d389-4488-9c1e-deaab67bdd11/vendor/ort/ort-wasm-simd-threaded.wasm"]
+[TEST] cosine granite-fp32 vs PyTorch: min 0.99810 mean 1.00083 over 254 texts
+[TEST] worst granite-fp32: 0.9981 sentence 4; 0.9981 query 12; 0.9981 mail 167 (en, 1124 chars, tokens 256); 0.9981 query 17; below 0.99: 0
+[TEST] realistic granite-fp32: 230 texts (avg ~770 chars mails) at <=256 tokens, batch 8: 193 ms/text, 5.18 texts/s
+[TEST] realistic-sorted granite-fp32: 120 ms/text, 8.30 texts/s
+[TEST] speed granite-fp32 tokens=256 (seq 256) batch=4: 210 ms/email (inference 199), 4.77 emails/s
+[TEST] query granite-fp32: 6, 6, 10, 6, 6, 4 ms
+[TEST] --- granite-nbits8-gathers8: local/granite-nbits8-gathers8 dtype=q8 wasm=plain pool=cls
+[TEST] load granite-nbits8-gathers8: 1391 ms; inputs ["input_ids","attention_mask"] outputs ["logits","894"]; crossOriginIsolated=false SharedArrayBuffer=false navigator.gpu=false; network fetches during load: 1 ["moz-extension://618b77bd-d389-4488-9c1e-deaab67bdd11/vendor/ort/ort-wasm-simd-threaded.wasm"]
+[TEST] cosine granite-nbits8-gathers8 vs PyTorch: min 0.99698 mean 1.00050 over 254 texts
+[TEST] worst granite-nbits8-gathers8: 0.9970 mail 102 (it, 1617 chars, tokens 256); 0.9978 mail 167 (en, 1124 chars, tokens 256); 0.9978 mail 114 (it, 1422 chars, tokens 256); 0.9978 mail 33 (en, 556 chars, tokens 122); below 0.99: 0
+[TEST] realistic granite-nbits8-gathers8: 230 texts (avg ~770 chars mails) at <=256 tokens, batch 8: 201 ms/text, 4.98 texts/s
+[TEST] realistic-sorted granite-nbits8-gathers8: 125 ms/text, 7.99 texts/s
+[TEST] speed granite-nbits8-gathers8 tokens=128 (seq 128) batch=1: 137 ms/email (inference 122), 7.29 emails/s
+[TEST] speed granite-nbits8-gathers8 tokens=128 (seq 128) batch=4: 111 ms/email (inference 97), 9.04 emails/s
+[TEST] speed granite-nbits8-gathers8 tokens=128 (seq 128) batch=8: 117 ms/email (inference 92), 8.56 emails/s
+[TEST] speed granite-nbits8-gathers8 tokens=256 (seq 256) batch=1: 220 ms/email (inference 209), 4.54 emails/s
+[TEST] speed granite-nbits8-gathers8 tokens=256 (seq 256) batch=4: 235 ms/email (inference 206), 4.26 emails/s
+[TEST] speed granite-nbits8-gathers8 tokens=256 (seq 256) batch=8: 234 ms/email (inference 221), 4.27 emails/s
+[TEST] speed granite-nbits8-gathers8 tokens=512 (seq 512) batch=1: 503 ms/email (inference 473), 1.99 emails/s
+[TEST] speed granite-nbits8-gathers8 tokens=512 (seq 512) batch=4: 522 ms/email (inference 507), 1.92 emails/s
+[TEST] speed granite-nbits8-gathers8 tokens=512 (seq 512) batch=8: 539 ms/email (inference 513), 1.86 emails/s
+[TEST] query granite-nbits8-gathers8: 22, 23, 21, 24, 20, 17 ms
+[TEST] --- granite-gathers8-only: local/granite-gathers8-only dtype=q8 wasm=plain pool=cls
+[TEST] load granite-gathers8-only: 1461 ms; inputs ["input_ids","attention_mask"] outputs ["logits","894"]; crossOriginIsolated=false SharedArrayBuffer=false navigator.gpu=false; network fetches during load: 1 ["moz-extension://618b77bd-d389-4488-9c1e-deaab67bdd11/vendor/ort/ort-wasm-simd-threaded.wasm"]
+[TEST] cosine granite-gathers8-only vs PyTorch: min 0.99722 mean 1.00058 over 254 texts
+[TEST] worst granite-gathers8-only: 0.9972 mail 102 (it, 1617 chars, tokens 256); 0.9978 mail 167 (en, 1124 chars, tokens 256); 0.9979 mail 33 (en, 556 chars, tokens 122); 0.9980 query 12; below 0.99: 0
+[TEST] realistic granite-gathers8-only: 230 texts (avg ~770 chars mails) at <=256 tokens, batch 8: 179 ms/text, 5.58 texts/s
+[TEST] realistic-sorted granite-gathers8-only: 118 ms/text, 8.48 texts/s
+[TEST] speed granite-gathers8-only tokens=256 (seq 256) batch=4: 210 ms/email (inference 197), 4.77 emails/s
+[TEST] query granite-gathers8-only: 6, 7, 5, 6, 9, 4 ms
+[TEST] --- granite-q8pc: local/granite-constb-s8-pc dtype=q8 wasm=plain pool=cls
+[TEST] load granite-q8pc: 1371 ms; inputs ["input_ids","attention_mask"] outputs ["logits","894"]; crossOriginIsolated=false SharedArrayBuffer=false navigator.gpu=false; network fetches during load: 1 ["moz-extension://618b77bd-d389-4488-9c1e-deaab67bdd11/vendor/ort/ort-wasm-simd-threaded.wasm"]
+[TEST] cosine granite-q8pc vs PyTorch: min 0.98175 mean 0.99157 over 254 texts
+[TEST] worst granite-q8pc: 0.9818 mail 90 (it, 883 chars, tokens 208); 0.9821 mail 72 (it, 356 chars, tokens 84); 0.9830 mail 192 (it, 272 chars, tokens 65); 0.9830 mail 186 (it, 555 chars, tokens 123); below 0.99: 68
+[TEST] realistic granite-q8pc: 230 texts (avg ~770 chars mails) at <=256 tokens, batch 8: 108 ms/text, 9.28 texts/s
+[TEST] realistic-sorted granite-q8pc: 69 ms/text, 14.40 texts/s
+[TEST] speed granite-q8pc tokens=256 (seq 256) batch=4: 129 ms/email (inference 117), 7.77 emails/s
+[TEST] query granite-q8pc: 4, 6, 4, 3, 4, 3 ms
+[TEST] --- gte-nbits8-gathers8: local/gte-nbits8-gathers8 dtype=q8 wasm=plain pool=cls
+[TEST] load gte-nbits8-gathers8: 1935 ms; inputs ["input_ids","attention_mask"] outputs ["token_embeddings","sentence_embedding"]; crossOriginIsolated=false SharedArrayBuffer=false navigator.gpu=false; network fetches during load: 1 ["moz-extension://618b77bd-d389-4488-9c1e-deaab67bdd11/vendor/ort/ort-wasm-simd-threaded.wasm"]
+[TEST] cosine gte-nbits8-gathers8 vs PyTorch: min 0.99873 mean 0.99972 over 254 texts
+[TEST] worst gte-nbits8-gathers8: 0.9987 mail 114 (it, 1422 chars, tokens 256); 0.9988 mail 42 (it, 250 chars, tokens 57); 0.9989 mail 30 (it, 696 chars, tokens 167); 0.9989 mail 6 (it, 1272 chars, tokens 256); below 0.99: 0
+[TEST] realistic gte-nbits8-gathers8: 230 texts (avg ~770 chars mails) at <=256 tokens, batch 8: 1760 ms/text, 0.57 texts/s
+[TEST] realistic-sorted gte-nbits8-gathers8: 1141 ms/text, 0.88 texts/s
+[TEST] speed gte-nbits8-gathers8 tokens=256 (seq 256) batch=4: 1835 ms/email (inference 1827), 0.54 emails/s
+[TEST] query gte-nbits8-gathers8: 328, 334, 332, 330, 325, 304 ms
+[TEST] DONE
+[RAM] process that grew the most: pid 166546 (tab); RSS in MB
+[RAM] baseline                         at mark     319  peak until next mark     319  all processes     900
+[RAM] granite-fp32:start               at mark     319  peak until next mark    1676  all processes     900
+[RAM] granite-fp32:loaded              at mark    1676  peak until next mark    2091  all processes    2269
+[RAM] granite-fp32:cosine              at mark    1673  peak until next mark    1724  all processes    2237
+[RAM] granite-fp32:speed               at mark    1724  peak until next mark    1724  all processes    2288
+[RAM] granite-fp32:terminated          at mark    1724  peak until next mark     231  all processes    2288
+[RAM] granite-fp32:after               at mark     216  peak until next mark     216  all processes     780
+[RAM] granite-nbits8-gathers8:start    at mark     216  peak until next mark     517  all processes     780
+[RAM] granite-nbits8-gathers8:loaded   at mark     517  peak until next mark     903  all processes    1133
+[RAM] granite-nbits8-gathers8:cosine   at mark     828  peak until next mark     894  all processes    1392
+[RAM] granite-nbits8-gathers8:speed    at mark     894  peak until next mark     894  all processes    1464
+[RAM] granite-nbits8-gathers8:terminated at mark     894  peak until next mark     245  all processes    1464
+[RAM] granite-gathers8-only:start      at mark     295  peak until next mark     295  all processes     871
+[RAM] granite-nbits8-gathers8:after    at mark     295  peak until next mark     561  all processes     871
+[RAM] granite-gathers8-only:loaded     at mark     561  peak until next mark    1007  all processes    1138
+[RAM] granite-gathers8-only:cosine     at mark     884  peak until next mark     922  all processes    1453
+[RAM] granite-gathers8-only:speed      at mark     260  peak until next mark     260  all processes     830
+[RAM] granite-gathers8-only:terminated at mark     260  peak until next mark     260  all processes     830
+[RAM] granite-gathers8-only:after      at mark     372  peak until next mark     372  all processes     949
+[RAM] granite-q8pc:start               at mark     372  peak until next mark     372  all processes     949
+[RAM] granite-q8pc:loaded              at mark     906  peak until next mark     925  all processes    1482
+[RAM] granite-q8pc:cosine              at mark     831  peak until next mark     831  all processes    1395
+[RAM] granite-q8pc:speed               at mark     254  peak until next mark     254  all processes     818
+[RAM] granite-q8pc:terminated          at mark     254  peak until next mark     254  all processes     818
+[RAM] granite-q8pc:after               at mark     363  peak until next mark     363  all processes     934
+[RAM] gte-nbits8-gathers8:start        at mark     363  peak until next mark     761  all processes     934
+[RAM] gte-nbits8-gathers8:loaded       at mark    1712  peak until next mark    1713  all processes    2283
+[RAM] gte-nbits8-gathers8:cosine       at mark    1364  peak until next mark    1381  all processes    1929
+[RAM] gte-nbits8-gathers8:speed        at mark     262  peak until next mark     262  all processes     827
+[RAM] gte-nbits8-gathers8:terminated   at mark     262  peak until next mark     262  all processes     827
+[RAM] gte-nbits8-gathers8:after        at mark     219  peak until next mark     219  all processes     784

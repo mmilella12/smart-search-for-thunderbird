@@ -1,0 +1,10 @@
+{
+  "phases": ["models"],
+  "runs": [
+    {"name": "granite-fp32", "modelId": "ibm-granite/granite-embedding-107m-multilingual", "dtype": "fp32", "wasm": "plain", "pool": "cls", "ref": "granite", "speedTokens": [256], "speedBatches": [4]},
+    {"name": "granite-nbits8-gathers8", "modelId": "local/granite-nbits8-gathers8", "dtype": "q8", "wasm": "plain", "pool": "cls", "ref": "granite", "speedTokens": [128, 256, 512], "speedBatches": [1, 4, 8]},
+    {"name": "granite-gathers8-only", "modelId": "local/granite-gathers8-only", "dtype": "q8", "wasm": "plain", "pool": "cls", "ref": "granite", "speedTokens": [256], "speedBatches": [4]},
+    {"name": "granite-q8pc", "modelId": "local/granite-constb-s8-pc", "dtype": "q8", "wasm": "plain", "pool": "cls", "ref": "granite", "speedTokens": [256], "speedBatches": [4]},
+    {"name": "gte-nbits8-gathers8", "modelId": "local/gte-nbits8-gathers8", "dtype": "q8", "wasm": "plain", "pool": "cls", "ref": "gte", "speedTokens": [256], "speedBatches": [4]}
+  ]
+}

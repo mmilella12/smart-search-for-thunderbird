@@ -1,0 +1,134 @@
+run-spike: Mozilla Thunderbird 140.7.1esr; config spike-config.json
+run-spike: outcome done after 1482 s
+[TEST] Thunderbird 140.7.1; hardwareConcurrency 16; crossOriginIsolated=false SharedArrayBuffer=false Float16Array=true navigator.gpu=false caches=object
+[TEST] --- granite-nbits8g: local/granite-nbits8-gathers8 dtype=q8 wasm=asyncify pool=cls
+[TEST] load granite-nbits8g: 1957 ms; inputs ["input_ids","attention_mask"] outputs ["logits","894"]; crossOriginIsolated=false SharedArrayBuffer=false navigator.gpu=false; network fetches during load: 1 ["moz-extension://80e8b6bd-d6fa-4887-8419-fb381ad04d23/vendor/ort/ort-wasm-simd-threaded.asyncify.wasm"]
+[TEST] cosine granite-nbits8g vs PyTorch: min 0.81149 mean 0.98017 over 254 texts
+[TEST] realistic granite-nbits8g: 230 texts (avg ~770 chars mails) at <=256 tokens, batch 8: 186 ms/text, 5.38 texts/s
+[TEST] realistic-sorted granite-nbits8g: 117 ms/text, 8.54 texts/s
+[TEST] speed granite-nbits8g tokens=128 (seq 128) batch=1: 110 ms/email (inference 99), 9.06 emails/s
+[TEST] speed granite-nbits8g tokens=128 (seq 128) batch=4: 115 ms/email (inference 90), 8.69 emails/s
+[TEST] speed granite-nbits8g tokens=128 (seq 128) batch=8: 98 ms/email (inference 89), 10.19 emails/s
+[TEST] speed granite-nbits8g tokens=256 (seq 256) batch=1: 220 ms/email (inference 197), 4.55 emails/s
+[TEST] speed granite-nbits8g tokens=256 (seq 256) batch=4: 218 ms/email (inference 194), 4.60 emails/s
+[TEST] speed granite-nbits8g tokens=256 (seq 256) batch=8: 213 ms/email (inference 204), 4.69 emails/s
+[TEST] speed granite-nbits8g tokens=512 (seq 512) batch=1: 453 ms/email (inference 443), 2.21 emails/s
+[TEST] speed granite-nbits8g tokens=512 (seq 512) batch=4: 441 ms/email (inference 430), 2.27 emails/s
+[TEST] speed granite-nbits8g tokens=512 (seq 512) batch=8: 464 ms/email (inference 454), 2.16 emails/s
+[TEST] query granite-nbits8g: 19, 17, 17, 17, 17, 18 ms
+[TEST] --- granite-q8pc: local/granite-constb-s8-pc dtype=q8 wasm=asyncify pool=cls
+[TEST] load granite-q8pc: 1287 ms; inputs ["input_ids","attention_mask"] outputs ["logits","894"]; crossOriginIsolated=false SharedArrayBuffer=false navigator.gpu=false; network fetches during load: 1 ["moz-extension://80e8b6bd-d6fa-4887-8419-fb381ad04d23/vendor/ort/ort-wasm-simd-threaded.asyncify.wasm"]
+[TEST] cosine granite-q8pc vs PyTorch: min 0.79918 mean 0.97009 over 254 texts
+[TEST] realistic granite-q8pc: 230 texts (avg ~770 chars mails) at <=256 tokens, batch 8: 115 ms/text, 8.70 texts/s
+[TEST] realistic-sorted granite-q8pc: 74 ms/text, 13.50 texts/s
+[TEST] speed granite-q8pc tokens=256 (seq 256) batch=1: 132 ms/email (inference 120), 7.57 emails/s
+[TEST] speed granite-q8pc tokens=256 (seq 256) batch=4: 144 ms/email (inference 122), 6.94 emails/s
+[TEST] speed granite-q8pc tokens=256 (seq 256) batch=8: 134 ms/email (inference 126), 7.47 emails/s
+[TEST] query granite-q8pc: 6, 5, 4, 5, 4, 3 ms
+[TEST] --- granite-nbits8g-plainwasm: local/granite-nbits8-gathers8 dtype=q8 wasm=plain pool=cls
+[TEST] load granite-nbits8g-plainwasm: 1203 ms; inputs ["input_ids","attention_mask"] outputs ["logits","894"]; crossOriginIsolated=false SharedArrayBuffer=false navigator.gpu=false; network fetches during load: 1 ["moz-extension://80e8b6bd-d6fa-4887-8419-fb381ad04d23/vendor/ort/ort-wasm-simd-threaded.wasm"]
+[TEST] speed granite-nbits8g-plainwasm tokens=256 (seq 256) batch=4: 200 ms/email (inference 189), 5.00 emails/s
+[TEST] query granite-nbits8g-plainwasm: 17, 18, 16, 17, 16, 15 ms
+[TEST] --- gte-nbits8g: local/gte-nbits8-gathers8 dtype=q8 wasm=asyncify pool=cls
+[TEST] load gte-nbits8g: 1792 ms; inputs ["input_ids","attention_mask"] outputs ["token_embeddings","sentence_embedding"]; crossOriginIsolated=false SharedArrayBuffer=false navigator.gpu=false; network fetches during load: 1 ["moz-extension://80e8b6bd-d6fa-4887-8419-fb381ad04d23/vendor/ort/ort-wasm-simd-threaded.asyncify.wasm"]
+[TEST] cosine gte-nbits8g vs PyTorch: min 0.92265 mean 0.99370 over 254 texts
+[TEST] realistic gte-nbits8g: 230 texts (avg ~770 chars mails) at <=256 tokens, batch 8: 1555 ms/text, 0.64 texts/s
+[TEST] realistic-sorted gte-nbits8g: 1040 ms/text, 0.96 texts/s
+[TEST] speed gte-nbits8g tokens=128 (seq 128) batch=1: 1058 ms/email (inference 1050), 0.95 emails/s
+[TEST] speed gte-nbits8g tokens=128 (seq 128) batch=4: 871 ms/email (inference 864), 1.15 emails/s
+[TEST] speed gte-nbits8g tokens=128 (seq 128) batch=8: 845 ms/email (inference 839), 1.18 emails/s
+[TEST] speed gte-nbits8g tokens=256 (seq 256) batch=1: 1966 ms/email (inference 1957), 0.51 emails/s
+[TEST] speed gte-nbits8g tokens=256 (seq 256) batch=4: 1719 ms/email (inference 1711), 0.58 emails/s
+[TEST] speed gte-nbits8g tokens=256 (seq 256) batch=8: 1746 ms/email (inference 1739), 0.57 emails/s
+[TEST] speed gte-nbits8g tokens=512 (seq 512) batch=1: 3711 ms/email (inference 3701), 0.27 emails/s
+[TEST] speed gte-nbits8g tokens=512 (seq 512) batch=4: 3657 ms/email (inference 3649), 0.27 emails/s
+[TEST] speed gte-nbits8g tokens=512 (seq 512) batch=8: 3853 ms/email (inference 3846), 0.26 emails/s
+[TEST] query gte-nbits8g: 284, 293, 288, 292, 284, 271 ms
+[TEST] --- gte-q8-onnxcommunity: onnx-community/gte-multilingual-base dtype=q8 wasm=asyncify pool=cls
+[TEST] load gte-q8-onnxcommunity: 1793 ms; inputs ["input_ids","attention_mask"] outputs ["token_embeddings","sentence_embedding"]; crossOriginIsolated=false SharedArrayBuffer=false navigator.gpu=false; network fetches during load: 1 ["moz-extension://80e8b6bd-d6fa-4887-8419-fb381ad04d23/vendor/ort/ort-wasm-simd-threaded.asyncify.wasm"]
+[TEST] cosine gte-q8-onnxcommunity vs PyTorch: min 0.85518 mean 0.93496 over 254 texts
+[TEST] realistic gte-q8-onnxcommunity: 230 texts (avg ~770 chars mails) at <=256 tokens, batch 8: 886 ms/text, 1.13 texts/s
+[TEST] realistic-sorted gte-q8-onnxcommunity: 630 ms/text, 1.59 texts/s
+[TEST] speed gte-q8-onnxcommunity tokens=128 (seq 128) batch=1: 482 ms/email (inference 473), 2.08 emails/s
+[TEST] speed gte-q8-onnxcommunity tokens=128 (seq 128) batch=4: 484 ms/email (inference 477), 2.07 emails/s
+[TEST] speed gte-q8-onnxcommunity tokens=128 (seq 128) batch=8: 495 ms/email (inference 487), 2.02 emails/s
+[TEST] speed gte-q8-onnxcommunity tokens=256 (seq 256) batch=1: 979 ms/email (inference 970), 1.02 emails/s
+[TEST] speed gte-q8-onnxcommunity tokens=256 (seq 256) batch=4: 1026 ms/email (inference 1019), 0.97 emails/s
+[TEST] speed gte-q8-onnxcommunity tokens=256 (seq 256) batch=8: 1120 ms/email (inference 1113), 0.89 emails/s
+[TEST] query gte-q8-onnxcommunity: 56, 56, 59, 66, 55, 52 ms
+[TEST] --- e5-q8: Xenova/multilingual-e5-small dtype=q8 wasm=asyncify pool=mean
+[TEST] load e5-q8: 1457 ms; inputs ["input_ids","attention_mask","token_type_ids"] outputs ["last_hidden_state"]; crossOriginIsolated=false SharedArrayBuffer=false navigator.gpu=false; network fetches during load: 1 ["moz-extension://80e8b6bd-d6fa-4887-8419-fb381ad04d23/vendor/ort/ort-wasm-simd-threaded.asyncify.wasm"]
+[TEST] cosine e5-q8 vs PyTorch: min 0.98923 mean 0.99534 over 254 texts
+[TEST] realistic e5-q8: 230 texts (avg ~770 chars mails) at <=256 tokens, batch 8: 234 ms/text, 4.28 texts/s
+[TEST] realistic-sorted e5-q8: 149 ms/text, 6.73 texts/s
+[TEST] speed e5-q8 tokens=256 (seq 256) batch=1: 250 ms/email (inference 238), 4.00 emails/s
+[TEST] speed e5-q8 tokens=256 (seq 256) batch=4: 282 ms/email (inference 272), 3.55 emails/s
+[TEST] speed e5-q8 tokens=256 (seq 256) batch=8: 248 ms/email (inference 237), 4.03 emails/s
+[TEST] query e5-q8: 11, 13, 10, 11, 9, 11 ms
+[TEST] --- granite-fp32: ibm-granite/granite-embedding-107m-multilingual dtype=fp32 wasm=asyncify pool=cls
+[TEST] load granite-fp32: 2080 ms; inputs ["input_ids","attention_mask"] outputs ["logits","894"]; crossOriginIsolated=false SharedArrayBuffer=false navigator.gpu=false; network fetches during load: 1 ["moz-extension://80e8b6bd-d6fa-4887-8419-fb381ad04d23/vendor/ort/ort-wasm-simd-threaded.asyncify.wasm"]
+[TEST] speed granite-fp32 tokens=256 (seq 256) batch=4: 201 ms/email (inference 189), 4.98 emails/s
+[TEST] query granite-fp32: 6, 6, 5, 5, 6, 3 ms
+[TEST] --- delivery: Hugging Face from moz-extension://, Cache API, custom cache
+[TEST] config.json: status 200 type cors redirected true x-linked-etag=null etag=W/"5bfaa8fb20d838ae21c0342923747dc342c97a2d"
+[TEST] range: status 206 type cors content-range=bytes 0-1048575/340318797 x-linked-etag=null x-linked-size=null bytes=1048576 final url host=us.aws.cdn.hf.co
+[TEST] download: 340.3 MB in 3.7 s (92.7 MB/s); sha256 in 0.8 s: matches
+[TEST] cache.put done in 0.9 s
+[TEST] cache keys: onnx/model_quantized.onnx, config.json, tokenizer.json, tokenizer_config.json, special_tokens_map.json
+[TEST] --- gte-q8-customcache: onnx-community/gte-multilingual-base dtype=q8 wasm=asyncify pool=cls
+[TEST] load gte-q8-customcache: 6300 ms; inputs ["input_ids","attention_mask"] outputs ["token_embeddings","sentence_embedding"]; crossOriginIsolated=false SharedArrayBuffer=false navigator.gpu=false; network fetches during load: 1 ["moz-extension://80e8b6bd-d6fa-4887-8419-fb381ad04d23/vendor/ort/ort-wasm-simd-threaded.asyncify.wasm"]
+[TEST] speed gte-q8-customcache tokens=256 (seq 256) batch=4: 1013 ms/email (inference 1005), 0.99 emails/s
+[TEST] query gte-q8-customcache: 57, 66, 60, 63, 54, 45 ms
+[TEST] --- browser.trial.ml
+[TEST] messenger.trial=undefined browser.trial=undefined ml=undefined
+[TEST] permissions: ["unlimitedStorage"]
+[TEST] DONE
+[RAM] process that grew the most: pid 142320 (tab); RSS in MB
+[RAM] baseline                         at mark     321  peak until next mark     321  all processes     900
+[RAM] granite-nbits8g:start            at mark     321  peak until next mark     527  all processes     900
+[RAM] granite-nbits8g:loaded           at mark     961  peak until next mark     966  all processes    1548
+[RAM] granite-nbits8g:cosine           at mark     870  peak until next mark    1003  all processes    1431
+[RAM] granite-nbits8g:speed            at mark     417  peak until next mark     417  all processes     979
+[RAM] granite-nbits8g:terminated       at mark     417  peak until next mark     234  all processes     979
+[RAM] granite-nbits8g:after            at mark     348  peak until next mark     348  all processes     916
+[RAM] granite-q8pc:start               at mark     348  peak until next mark     864  all processes     916
+[RAM] granite-q8pc:loaded              at mark     864  peak until next mark     979  all processes    1432
+[RAM] granite-q8pc:cosine              at mark     887  peak until next mark     922  all processes    1448
+[RAM] granite-q8pc:speed               at mark     248  peak until next mark     248  all processes     809
+[RAM] granite-q8pc:terminated          at mark     248  peak until next mark     248  all processes     809
+[RAM] granite-q8pc:after               at mark     347  peak until next mark     347  all processes     915
+[RAM] granite-nbits8g-plainwasm:start  at mark     347  peak until next mark     347  all processes     915
+[RAM] granite-nbits8g-plainwasm:loaded at mark     911  peak until next mark     951  all processes    1480
+[RAM] granite-nbits8g-plainwasm:speed  at mark     255  peak until next mark     255  all processes     817
+[RAM] granite-nbits8g-plainwasm:terminated at mark     255  peak until next mark     255  all processes     817
+[RAM] granite-nbits8g-plainwasm:after  at mark     220  peak until next mark     220  all processes     781
+[RAM] gte-nbits8g:start                at mark     220  peak until next mark    1139  all processes     781
+[RAM] gte-nbits8g:loaded               at mark    1139  peak until next mark    1769  all processes    1708
+[RAM] gte-nbits8g:cosine               at mark    1418  peak until next mark    1562  all processes    1979
+[RAM] gte-nbits8g:speed                at mark     263  peak until next mark     263  all processes     825
+[RAM] gte-nbits8g:terminated           at mark     263  peak until next mark     263  all processes     825
+[RAM] gte-nbits8g:after                at mark     221  peak until next mark     221  all processes     783
+[RAM] gte-q8-onnxcommunity:start       at mark     221  peak until next mark    1509  all processes     783
+[RAM] gte-q8-onnxcommunity:loaded      at mark    1509  peak until next mark    1732  all processes    2077
+[RAM] gte-q8-onnxcommunity:cosine      at mark    1408  peak until next mark    1426  all processes    1969
+[RAM] gte-q8-onnxcommunity:speed       at mark    1407  peak until next mark    1407  all processes    1969
+[RAM] gte-q8-onnxcommunity:terminated  at mark    1407  peak until next mark     277  all processes    1969
+[RAM] gte-q8-onnxcommunity:after       at mark     322  peak until next mark     322  all processes     890
+[RAM] e5-q8:start                      at mark     322  peak until next mark     679  all processes     890
+[RAM] e5-q8:loaded                     at mark     679  peak until next mark    1001  all processes    1247
+[RAM] e5-q8:cosine                     at mark     880  peak until next mark     969  all processes    1442
+[RAM] e5-q8:speed                      at mark     913  peak until next mark     913  all processes    1475
+[RAM] e5-q8:terminated                 at mark     913  peak until next mark     285  all processes    1475
+[RAM] e5-q8:after                      at mark     228  peak until next mark     228  all processes     790
+[RAM] granite-fp32:start               at mark     228  peak until next mark     969  all processes     790
+[RAM] granite-fp32:loaded              at mark     969  peak until next mark    2196  all processes    1537
+[RAM] granite-fp32:speed               at mark    2196  peak until next mark    2196  all processes    2758
+[RAM] granite-fp32:terminated          at mark    2196  peak until next mark     287  all processes    2758
+[RAM] granite-fp32:after               at mark     228  peak until next mark     228  all processes     792
+[RAM] download:start                   at mark     235  peak until next mark    1007  all processes     800
+[RAM] download:end                     at mark    1041  peak until next mark    1041  all processes    1607
+[RAM] gte-q8-customcache:start         at mark    1041  peak until next mark    2068  all processes    1607
+[RAM] gte-q8-customcache:loaded        at mark    2068  peak until next mark    2085  all processes    2638
+[RAM] gte-q8-customcache:speed         at mark     603  peak until next mark     603  all processes    1167
+[RAM] gte-q8-customcache:terminated    at mark     603  peak until next mark     603  all processes    1167
+[RAM] gte-q8-customcache:after         at mark     562  peak until next mark     562  all processes    1125

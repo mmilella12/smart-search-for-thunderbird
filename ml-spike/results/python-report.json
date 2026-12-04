@@ -1,0 +1,72 @@
+{
+ "gte": {
+  "dims": 768,
+  "onnx/model_quantized.onnx": {
+   "cos_min": 0.9029,
+   "cos_mean": 0.93402,
+   "seconds": 21.0
+  },
+  "onnx/model.onnx": {
+   "cos_min": 0.99976,
+   "cos_mean": 1.00013,
+   "seconds": 47.4
+  },
+  "top10_overlap_256int8_vs_full": [
+   0.8416666666666668,
+   0.6
+  ],
+  "topic_precision_full": [
+   1.0,
+   0.5
+  ],
+  "topic_precision_256": [
+   0.9958333333333332,
+   0.5041666666666667
+  ]
+ },
+ "granite": {
+  "dims": 384,
+  "onnx/model_quantized.onnx": {
+   "cos_min": 0.89632,
+   "cos_mean": 0.94021,
+   "seconds": 3.6
+  },
+  "onnx/model.onnx": {
+   "cos_min": 0.9981,
+   "cos_mean": 1.00083,
+   "seconds": 7.1
+  },
+  "top10_overlap_256int8_vs_full": [
+   0.7666666666666666,
+   0.4
+  ],
+  "topic_precision_full": [
+   0.9291666666666667,
+   0.4291666666666667
+  ],
+  "topic_precision_256": [
+   0.9041666666666668,
+   0.46666666666666673
+  ]
+ },
+ "e5": {
+  "dims": 384,
+  "onnx/model_quantized.onnx": {
+   "cos_min": 0.9923,
+   "cos_mean": 0.99594,
+   "seconds": 6.0
+  },
+  "top10_overlap_256int8_vs_full": [
+   0.7166666666666667,
+   0.4
+  ],
+  "topic_precision_full": [
+   0.7166666666666667,
+   0.225
+  ],
+  "topic_precision_256": [
+   0.7583333333333333,
+   0.2625
+  ]
+ }
+}
