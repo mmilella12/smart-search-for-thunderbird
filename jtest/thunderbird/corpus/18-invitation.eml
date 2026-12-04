@@ -1,0 +1,53 @@
+Message-ID: <invitation@corpus.smartsearch.test>
+Date: Wed, 18 Jan 2023 10:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Invitation: Project review
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed-18"
+
+--mixed-18
+Content-Type: multipart/alternative; boundary="alt-18"
+
+--alt-18
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+You have been invited to the invitationword review on 20 January.
+
+--alt-18
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+<html><body><p>You have been invited to the invitationword review on 20 January.</p></body></html>
+
+--alt-18
+Content-Type: text/calendar; charset=UTF-8; method=REQUEST
+Content-Transfer-Encoding: 7bit
+
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Smart Search corpus//EN
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:invitation@corpus.smartsearch.test
+DTSTAMP:20230118T090000Z
+DTSTART:20230120T090000Z
+DTEND:20230120T100000Z
+SUMMARY:calendarsummaryword
+ORGANIZER:mailto:alice@example.com
+ATTENDEE;RSVP=TRUE:mailto:bob@example.com
+END:VEVENT
+END:VCALENDAR
+
+--alt-18--
+
+--mixed-18
+Content-Type: application/ics; name="invite.ics"
+Content-Disposition: attachment; filename="invite.ics"
+Content-Transfer-Encoding: base64
+
+QkVHSU46VkNBTEVOREFSDQpWRVJTSU9OOjIuMA0KTUVUSE9EOlJFUVVFU1QNCkVORDpWQ0FMRU5E
+QVINCg==
+
+--mixed-18--

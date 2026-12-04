@@ -15,3 +15,10 @@ Plan: `~/.claude/plans/refine-attachment-policy-non-typed-salamander.md` (approv
 - **Verifica:** `npm test` 252/252. TB 140.17: 276 ok, 0 falliti, 1 skip (soggetto protetto S/MIME). TB 128.14: 274 ok, 0 falliti, 2 skip (+ letture raw). Nuovi controlli: corpus 16 (logo Outlook) e 17 (chiave + vCard) a 0 allegati; `pgp-key` (chiave pubblica dentro la parte cifrata, decifrata davvero) a 0 allegati, e `has:attachment` non la trova; nessun messaggio crypto ha allegati. Invariati `from + has:attachment` = 7 e i nomi dei PDF.
 - **Controprova:** con il vecchio `lib/body.js` (TB 140, fasi corpus+crypto) falliscono esattamente i 9 nuovi controlli (image001.png, chiave+vCard, `OpenPGP_0x….asc` della mail cifrata).
 - **Non coperto:** riferimenti per `Content-Location` invece di `cid:` (libmime li gestisce, rari); immagini inline in `multipart/mixed` (stile iPhone) contano, come in Thunderbird.
+
+## Inviti calendario (richiesta 2026-12-04, eccezione esplicita alla graffetta di TB)
+- [x] `lib/body.js`: `isCalendar()` (`text/calendar`, `application/ics`, nome `*.ics`) non conta; `EXTRACTOR_VERSION` 4 (la 3 è già su `main`, `d632c55`) + `UPGRADES[3]`
+- [x] Test unitari (Google/TB, Outlook, `.ics` generico, invito + PDF; upgrade v2/v3 → v4) → `npm test` 253/253
+- [x] Corpus `18-invitation.eml` (stile Google: text/calendar nell'alternative + `invite.ics`) → 0 allegati
+- [x] Docs: README, docs/DESCRIPTION.md
+- [x] TB reale: 140.17 282 ok / 0 falliti / 1 skip; 128.14 280 ok / 0 falliti / 2 skip (skip già noti). Controprova: il codice di HEAD (v3) dà ["invite.ics"], il nuovo []

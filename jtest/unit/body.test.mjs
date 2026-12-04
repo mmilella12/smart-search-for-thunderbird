@@ -249,6 +249,18 @@ suite("countAttachments", () => {
     assert.deepEqual(attachmentNames(tree), ["a.pdf"]);
   });
 
+  test("calendar invitations (invite.ics) are not attachments, unlike for Thunderbird's paperclip", () => {
+    const calendar = (extra = {}) => part("text/calendar", { body: "BEGIN:VCALENDAR", ...extra, headers: { "content-type": "text/calendar; method=REQUEST", ...extra.headers } });
+    const google = message([mixed(alternative(text("Invitation"), html("<p>Invitation</p>"), calendar()), attachment("application/ics", "invite.ics"))]);
+    assert.deepEqual(attachmentNames(google), [], "Google Calendar, Thunderbird: text/calendar in the alternative + invite.ics");
+    const outlook = message([alternative(text("Meeting"), html("<p>Meeting</p>"), calendar({ name: "meeting.ics" }))]);
+    assert.deepEqual(attachmentNames(outlook), [], "Outlook: a named text/calendar");
+    assert.deepEqual(attachmentNames(message([mixed(text("x"), attachment("text/calendar", "Event.ICS"))])), []);
+    assert.deepEqual(attachmentNames(message([mixed(text("x"), attachment("application/octet-stream", "invite.ics"))])), [], "a generic type, named .ics");
+    const withAgenda = message([mixed(text("x"), attachment("application/ics", "invite.ics"), attachment("application/pdf", "agenda.pdf"))]);
+    assert.deepEqual(attachmentNames(withAgenda), ["agenda.pdf"]);
+  });
+
   test("an encrypted message whose only file is the sender's public key has no attachments", () => {
     const key = attachment("application/pgp-keys", "OpenPGP_0x0123456789ABCDEF.asc");
     const onlyKey = message([protectedHeaders("Real", [alternative(text("x"), html("<p>x</p>")), key])], { decryptionStatus: "success" });
@@ -317,8 +329,8 @@ suite("attachmentNames", () => {
 suite("upgradeTextRecord", () => {
   const v1 = { key: "a1\0m@x\x00100", v: 1, subject: "S", body: "B", encrypted: false, decrypted: false, indexedAt: 5 };
   test("version 1 without attachments: completed with no names, the text kept", () => {
-    assert.equal(EXTRACTOR_VERSION, 3, "a new version needs its own upgrade (or none) and these tests updated");
-    assert.deepEqual(upgradeTextRecord({ ...v1, attachments: 0 }), { ...v1, attachments: 0, attachmentNames: [], v: 3 });
+    assert.equal(EXTRACTOR_VERSION, 4, "a new version needs its own upgrade (or none) and these tests updated");
+    assert.deepEqual(upgradeTextRecord({ ...v1, attachments: 0 }), { ...v1, attachments: 0, attachmentNames: [], v: 4 });
   });
 
   test("version 1 with attachments, or without their number: the message must be read again", () => {
@@ -326,10 +338,12 @@ suite("upgradeTextRecord", () => {
     assert.equal(upgradeTextRecord(v1), null);
   });
 
-  test("version 2: kept without attachments; with attachments the message is read again (some may no longer count)", () => {
-    const v2 = { ...v1, v: 2, attachments: 0, attachmentNames: [] };
-    assert.deepEqual(upgradeTextRecord(v2), { ...v2, v: 3 });
-    assert.equal(upgradeTextRecord({ ...v2, attachments: 1, attachmentNames: ["logo.png"] }), null);
+  test("versions 2 and 3: kept without attachments; with attachments the message is read again (some may no longer count)", () => {
+    for (const v of [2, 3]) {
+      const old = { ...v1, v, attachments: 0, attachmentNames: [] };
+      assert.deepEqual(upgradeTextRecord(old), { ...old, v: 4 }, `version ${v}`);
+      assert.equal(upgradeTextRecord({ ...old, attachments: 1, attachmentNames: ["invite.ics"] }), null, `version ${v}`);
+    }
   });
 
   test("a current record is returned as it is; an unknown version or no record: null", () => {

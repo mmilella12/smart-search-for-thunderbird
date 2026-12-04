@@ -115,6 +115,12 @@
       "attachments": 0, "attachmentNames": [], "encrypted": false, "decrypted": false, "indexed": true,
       "find": ["keyvcardword"],
       "notFind": ["has:attachment keyvcardword", "keyblocksecret", "vcardnoteword"]
+    },
+    {
+      "file": "18-invitation.eml", "messageId": "invitation@corpus.smartsearch.test", "subject": "Invitation: Project review",
+      "attachments": 0, "attachmentNames": [], "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["invitationword"],
+      "notFind": ["has:attachment invitationword", "calendarsummaryword"]
     }
   ]
 }
