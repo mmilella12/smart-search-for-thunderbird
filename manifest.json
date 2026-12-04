@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Smart Search",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Searches the subject and body of emails for exact words and phrases, including encrypted (OpenPGP / S/MIME) emails.",
   "author": "Guido Colangiuli, Mario Milella",
   "browser_specific_settings": {
