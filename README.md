@@ -39,7 +39,7 @@ Thunderbird's built-in search falls short when you need to find a specific messa
 | `after:2024-03-01` | from that day on (`2024-03` and `2024` work too) |
 | `before:2024-04-01` | before that day |
 | `newer_than:7d` | last 7 days (`h` `d` `w` `m` `y`) |
-| `has:attachment` | at least one attachment |
+| `has:attachment` | at least one attachment, as Thunderbird's paperclip (images in the text, OpenPGP keys and vCards don't count) |
 | `is:encrypted` | encrypted mail only |
 | `in:Inbox` | folder name, path end (`in:Work/2024`) or special use (`in:sent`) |
 

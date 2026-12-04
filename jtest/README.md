@@ -116,6 +116,9 @@ Le fasi del driver:
   - soggetto `...`: solo la lettura con decifratura;
   - altrimenti: prima la lettura in chiaro, poi quella con decifratura.
 
+  Nessuno ha allegati, né per il reader né per `has:attachment`: nemmeno `pgp-key`, che dentro
+  la parte cifrata ha la chiave pubblica allegata come fa "Allega la mia chiave pubblica".
+
   Il soggetto protetto S/MIME viene saltato: il `getFull()` di Thunderbird non lo restituisce.
 - `raw`: ogni mail del profilo letta grezza (`decodeContent: false`) e decodificata da
   `decodeRawContent()`, confrontata con la decodifica di Thunderbird (alberi e testo estratto).

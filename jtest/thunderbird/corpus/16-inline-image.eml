@@ -1,0 +1,39 @@
+Message-ID: <inline-image@corpus.smartsearch.test>
+Date: Mon, 16 Jan 2023 10:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Signature with a logo
+MIME-Version: 1.0
+Content-Type: multipart/related; type="multipart/alternative"; boundary="related-16"
+
+--related-16
+Content-Type: multipart/alternative; boundary="alt-16"
+
+--alt-16
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+The inlineimageword report is ready.
+
+Alice
+
+--alt-16
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+<html><body><p>The inlineimageword report is ready.</p>
+<p>Alice<br><img width="80" height="20" src="cid:image001.png@01D92A6B.5C3E1F20" alt="Logo"></p></body></html>
+
+--alt-16--
+
+--related-16
+Content-Type: image/png; name="image001.png"
+Content-Description: image001.png
+Content-Disposition: inline; filename="image001.png"
+Content-ID: <image001.png@01D92A6B.5C3E1F20>
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLv
+AAAAAElFTkSuQmCC
+
+--related-16--

@@ -159,13 +159,23 @@ json_string() { # a JSON string of $1 (backslashes, quotes and newlines escaped)
 }
 crlf() { awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }'; }
 
-# inner_entity ID SUBJECT BODYWORD PROTECTED: the MIME entity that gets encrypted.
+# inner_entity ID SUBJECT BODYWORD KIND: the MIME entity that gets encrypted. KIND: plain (a text part),
+# protected (protected headers) or key (protected, with the public key $KEYS/pubkey.asc attached as
+# Thunderbird's "Attach My Public Key" does: not an attachment for the search).
 inner_entity() {
-  if [ "$4" = protected ]; then
+  if [ "$4" = protected ] || [ "$4" = key ]; then
     printf '%s\n' "Content-Type: multipart/mixed; boundary=\"inner-$1\"; protected-headers=\"v1\"" \
       "Subject: $2" "From: Me <me@example.com>" "To: Me <me@example.com>" "Message-ID: <$1@crypto.smartsearch.test>" "" \
       "--inner-$1" "Content-Type: text/plain; charset=UTF-8" "Content-Transfer-Encoding: 7bit" "" \
-      "This text is only inside the encrypted part: $3." "" "--inner-$1--"
+      "This text is only inside the encrypted part: $3." ""
+    if [ "$4" = key ]; then
+      printf '%s\n' "--inner-$1" "Content-Type: application/pgp-keys; name=\"$PUBKEY_NAME\"" \
+        "Content-Description: OpenPGP public key" "Content-Disposition: attachment; filename=\"$PUBKEY_NAME\"" \
+        "Content-Transfer-Encoding: 7bit" ""
+      cat "$KEYS/pubkey.asc"
+      printf '\n'
+    fi
+    printf '%s\n' "--inner-$1--"
   else
     printf '%s\n' "Content-Type: text/plain; charset=UTF-8" "Content-Transfer-Encoding: 7bit" "" \
       "This text is only inside the encrypted part: $3."
@@ -176,11 +186,14 @@ outer_headers() { # ID OUTER_SUBJECT DATE
     "To: Me <me@example.com>" "Subject: $2" "MIME-Version: 1.0"
 }
 MESSAGES=
-add_message() { # KIND FILE ID OUTER_SUBJECT SUBJECT SUBJECTWORD BODYWORD [WORDS_OUTSIDE_THE_ENCRYPTED_PART]
+# KIND FILE ID OUTER_SUBJECT SUBJECT SUBJECTWORD BODYWORD [WORDS_OUTSIDE_THE_ENCRYPTED_PART] [TYPES_INSIDE]
+# TYPES_INSIDE: content types the decrypted tree must have (parts that are not attachments).
+add_message() {
   MESSAGES="$MESSAGES${MESSAGES:+,}{\"kind\": \"$1\", \"file\": \"$2\", \"messageId\": \"$3@crypto.smartsearch.test\","
   MESSAGES="$MESSAGES \"outerSubject\": $(json_string "$4"), \"subject\": $(json_string "$5"),"
   MESSAGES="$MESSAGES \"subjectWord\": \"$6\", \"bodyWord\": \"$7\", \"alsoFind\": ["
-  MESSAGES="$MESSAGES$(for word in ${8:-}; do printf '"%s",' "$word"; done | sed 's/,$//')]}"
+  MESSAGES="$MESSAGES$(for word in ${8:-}; do printf '"%s",' "$word"; done | sed 's/,$//')], \"typesInside\": ["
+  MESSAGES="$MESSAGES$(for type in ${9:-}; do printf '"%s",' "$type"; done | sed 's/,$//')]}"
 }
 
 SMIME_READY=false
@@ -246,8 +259,12 @@ make_openpgp() {
   gpg_ --export-secret-keys "$fpr" > "$KEYS/secring.gpg"
   [ -s "$KEYS/secring.gpg" ] || { OPENPGP_REASON="gpg --export-secret-keys wrote nothing"; return 1; }
   gpg --batch --with-subkey-fingerprints --list-secret-keys >> "$CRYPTO_LOG" 2>&1 || true
+  gpg --batch --armor --export "$fpr" > "$KEYS/pubkey.asc"
+  [ -s "$KEYS/pubkey.asc" ] || { OPENPGP_REASON="gpg --armor --export wrote nothing"; return 1; }
+  PUBKEY_NAME="OpenPGP_0x$(printf '%s' "$fpr" | tail -c 16).asc" # Thunderbird's name for the attached key
   for spec in "pgp-protected|...|OpenPGP protected pgpprotsubj|pgpprotsubj|pgpbodysecret|protected" \
-    "pgp-plain|OpenPGP plain pgpplainsubj|OpenPGP plain pgpplainsubj|pgpplainsubj|pgpplainsecret|plain"; do
+    "pgp-plain|OpenPGP plain pgpplainsubj|OpenPGP plain pgpplainsubj|pgpplainsubj|pgpplainsecret|plain" \
+    "pgp-key|...|OpenPGP with key pgpkeysubj|pgpkeysubj|pgpkeysecret|key"; do
     IFS='|' read -r id outer subject word body kind << EOF
 $spec
 EOF
@@ -265,7 +282,7 @@ EOF
       cat "$KEYS/$id.asc"
       printf '%s\n' "" "--enc-$id--"
     } > "$CRYPTO/$id.eml"
-    add_message openpgp "$id.eml" "$id" "$outer" "$subject" "$word" "$body"
+    add_message openpgp "$id.eml" "$id" "$outer" "$subject" "$word" "$body" "" "$([ "$kind" = key ] && echo application/pgp-keys)"
   done
   # Inline PGP: an armored block inside a text/plain body, with plain text around it.
   printf '%s\n' "This text is only inside the encrypted part: pgpinlinesecret." | crlf > "$KEYS/pgp-inline.inner"

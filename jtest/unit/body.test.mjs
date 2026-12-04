@@ -12,6 +12,11 @@ import {
   PGP_BLOCK, alternative, attachment, html, message, mixed, multipart, part, pgpEncrypted, protectedHeaders, text,
 } from "../helpers/mime.mjs";
 
+/** An image of a multipart/related, as clients send it for the HTML: inline, with a Content-ID. */
+const inlineImagePart = (name, id) => part("image/png", {
+  name, headers: { "content-id": id.startsWith("<") ? id : `<${id}>`, "content-disposition": `inline; filename="${name}"` },
+});
+
 suite("extractText", () => {
   let converted;
   beforeEach(() => {
@@ -165,8 +170,8 @@ suite("countAttachments", () => {
       part("message/rfc822", { name: "fwd.eml", headers: { "content-disposition": "attachment" }, parts: [text("x"), part("image/png", { name: "a.png" })] }),
     )]);
     assert.equal(countAttachments(forwarded), 1);
-    const inlineImage = message([multipart("related", [html("<img>"), part("image/png", { name: "logo.png" })])]);
-    assert.equal(countAttachments(inlineImage), 1);
+    const inlineImage = message([multipart("related", [html('<img src="cid:logo@x">'), inlineImagePart("logo.png", "logo@x")])]);
+    assert.equal(countAttachments(inlineImage), 0, "an image the HTML shows in the text");
   });
 
   test("signatures are not attachments, even with a file name", () => {
@@ -202,6 +207,59 @@ suite("countAttachments", () => {
     assert.equal(countAttachments(message([mixed(text("x"), unnamed)])), 2);
   });
 
+  test("images the HTML of a multipart/related shows (cid:) are not attachments, as in Thunderbird", () => {
+    const outlook = message([multipart("related", [
+      alternative(text("Regards"), html('<p>Regards</p><img width=80 src="cid:image001.png@01DA0000.11112222">')),
+      inlineImagePart("image001.png", "image001.png@01DA0000.11112222"),
+    ])]);
+    assert.deepEqual(attachmentNames(outlook), [], "the logo of an Outlook signature");
+    const withFile = message([mixed(
+      multipart("related", [html("<img src='cid:logo@x'>"), inlineImagePart("logo.png", "logo@x")]),
+      attachment("application/pdf", "invoice.pdf"),
+    )]);
+    assert.deepEqual(attachmentNames(withFile), ["invoice.pdf"], "the real file still counts");
+  });
+
+  test("cid: URLs: URL-encoded, without <>, in any case", () => {
+    const tree = message([multipart("related", [
+      html('<img src="cid:Image%20One@X"><img src=cid:two@x>'),
+      inlineImagePart("one.png", "<image one@x>"),
+      inlineImagePart("two.png", "<TWO@X>"),
+    ])]);
+    assert.deepEqual(attachmentNames(tree), []);
+  });
+
+  test("still attachments: images the HTML does not show, outside multipart/related, or named text files", () => {
+    const notShown = message([multipart("related", [html('<img src="cid:a@x">'), inlineImagePart("a.png", "a@x"), inlineImagePart("b.png", "b@x")])]);
+    assert.deepEqual(attachmentNames(notShown), ["b.png"], "b.png is not in the HTML");
+    const inMixed = message([mixed(html('<img src="cid:a@x">'), inlineImagePart("a.png", "a@x"))]);
+    assert.deepEqual(attachmentNames(inMixed), ["a.png"], "Thunderbird hides only the parts of a multipart/related");
+    // With a Content-ID, Thunderbird (128 and 140) gives a text part a name and no body.
+    const textFile = part("text/plain", { name: "notes.txt", headers: { "content-id": "<notes@x>", "content-disposition": "inline" } });
+    assert.deepEqual(attachmentNames(message([multipart("related", [html('<a href="cid:notes@x">notes</a>'), textFile])])), ["notes.txt"]);
+    const noHtml = message([multipart("related", [text("cid:a@x"), inlineImagePart("a.png", "a@x")])]);
+    assert.deepEqual(attachmentNames(noHtml), ["a.png"], "only an HTML part shows images");
+  });
+
+  test("OpenPGP keys and vCards are not attachments, as for Thunderbird's paperclip", () => {
+    for (const type of ["application/pgp-keys", "text/vcard", "text/x-vcard"]) {
+      assert.equal(countAttachments(message([mixed(text("x"), attachment(type, "file.asc"))])), 0, type);
+    }
+    const tree = message([mixed(text("x"), attachment("application/pgp-keys", "OpenPGP_0x0123456789ABCDEF.asc"), attachment("application/pdf", "a.pdf"))]);
+    assert.deepEqual(attachmentNames(tree), ["a.pdf"]);
+  });
+
+  test("an encrypted message whose only file is the sender's public key has no attachments", () => {
+    const key = attachment("application/pgp-keys", "OpenPGP_0x0123456789ABCDEF.asc");
+    const onlyKey = message([protectedHeaders("Real", [alternative(text("x"), html("<p>x</p>")), key])], { decryptionStatus: "success" });
+    assert.equal(countAttachments(onlyKey), 0);
+    const signed = message([protectedHeaders("Real", [multipart("signed", [mixed(text("x"), key), attachment("application/pgp-signature", "OpenPGP_signature.asc")])])],
+      { decryptionStatus: "success" });
+    assert.equal(countAttachments(signed), 0, "signed and encrypted, with the key");
+    const keyAndFile = message([protectedHeaders("Real", [text("x"), key, attachment("application/pdf", "a.pdf")])], { decryptionStatus: "success" });
+    assert.deepEqual(attachmentNames(keyAndFile), ["a.pdf"]);
+  });
+
   test("leaves that are neither named nor attached do not count; the root never counts", () => {
     assert.equal(countAttachments(message([mixed(text("x"), part("image/png"), part("application/octet-stream"))])), 0);
     assert.equal(countAttachments(part("application/pdf", { name: "root.pdf" })), 0);
@@ -223,7 +281,10 @@ suite("attachmentNames", () => {
       part("message/rfc822", { name: "fwd.eml", headers: { "content-disposition": "attachment" }, parts: [text("x"), part("image/png", { name: "a.png" })] }),
     )]);
     assert.deepEqual(attachmentNames(forwarded), ["fwd.eml"], "an attached email is one attachment, not its parts");
-    assert.deepEqual(attachmentNames(message([multipart("related", [html("<img>"), part("image/png", { name: "logo.png" })])])), ["logo.png"]);
+    assert.deepEqual(attachmentNames(message([multipart("related", [html("<img>"), part("image/png", { name: "logo.png" })])])), ["logo.png"],
+      "an image the HTML does not show");
+    assert.deepEqual(attachmentNames(message([multipart("related", [html("<img src='cid:l@x'>"), inlineImagePart("logo.png", "l@x")])])), [],
+      "an image the HTML shows");
     assert.deepEqual(attachmentNames(message([text("hi")])), []);
   });
 
@@ -256,13 +317,19 @@ suite("attachmentNames", () => {
 suite("upgradeTextRecord", () => {
   const v1 = { key: "a1\0m@x\x00100", v: 1, subject: "S", body: "B", encrypted: false, decrypted: false, indexedAt: 5 };
   test("version 1 without attachments: completed with no names, the text kept", () => {
-    assert.equal(EXTRACTOR_VERSION, 2, "a new version needs its own upgrade (or none) and these tests updated");
-    assert.deepEqual(upgradeTextRecord({ ...v1, attachments: 0 }), { ...v1, attachments: 0, attachmentNames: [], v: 2 });
+    assert.equal(EXTRACTOR_VERSION, 3, "a new version needs its own upgrade (or none) and these tests updated");
+    assert.deepEqual(upgradeTextRecord({ ...v1, attachments: 0 }), { ...v1, attachments: 0, attachmentNames: [], v: 3 });
   });
 
   test("version 1 with attachments, or without their number: the message must be read again", () => {
     assert.equal(upgradeTextRecord({ ...v1, attachments: 2 }), null);
     assert.equal(upgradeTextRecord(v1), null);
+  });
+
+  test("version 2: kept without attachments; with attachments the message is read again (some may no longer count)", () => {
+    const v2 = { ...v1, v: 2, attachments: 0, attachmentNames: [] };
+    assert.deepEqual(upgradeTextRecord(v2), { ...v2, v: 3 });
+    assert.equal(upgradeTextRecord({ ...v2, attachments: 1, attachmentNames: ["logo.png"] }), null);
   });
 
   test("a current record is returned as it is; an unknown version or no record: null", () => {

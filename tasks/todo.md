@@ -1,0 +1,17 @@
+# has:attachment come la graffetta di Thunderbird
+
+Plan: `~/.claude/plans/refine-attachment-policy-non-typed-salamander.md` (approvato 2026-12-04). Branch `main`, niente commit senza richiesta.
+
+- [x] 1. `lib/body.js`: pgp-keys / vcard in NOT_ATTACHMENTS, embeddedParts() per i cid di multipart/related, EXTRACTOR_VERSION 3 + UPGRADES[2]
+- [x] 1b. Test unitari (body.test.mjs, upgrade, versioni scritte a mano) → `npm test` verde
+- [x] 2. Corpus 16-inline-image, 17-key-and-vcard + expected.json
+- [x] 2b. Crypto `pgp-key` (run.sh) + controlli allegati in phaseCrypto (driver.js)
+- [x] 3. Docs: README, docs/DESCRIPTION.md, jtest/README.md
+- [x] 4. TB reale 140.17 e 128.14 → review qui sotto
+
+## Review
+- **Regola:** `attachmentNames()` conta come la graffetta della lista messaggi di Thunderbird (`msgHdrView.js` `markHasAttachments`: barra allegati meno vCard e `application/pgp-keys`; libmime `mimemrel.cpp` nasconde le parti di `multipart/related` mostrate dall'HTML con `cid:`). Il `name` di `getFull()` da solo non va: lo dà a firme, cifrato e immagini inline, e diversamente fra 128 e 140.
+- **Nuovo:** immagini mostrate nel testo (cid in related), chiavi OpenPGP e vCard non contano più. Restano esclusi firme, versione PGP/MIME, cifrato non decifrato, `smime.p7m`. `EXTRACTOR_VERSION` 3; `UPGRADES[2]` tiene i testi senza allegati, rilegge solo quelli con allegati.
+- **Verifica:** `npm test` 252/252. TB 140.17: 276 ok, 0 falliti, 1 skip (soggetto protetto S/MIME). TB 128.14: 274 ok, 0 falliti, 2 skip (+ letture raw). Nuovi controlli: corpus 16 (logo Outlook) e 17 (chiave + vCard) a 0 allegati; `pgp-key` (chiave pubblica dentro la parte cifrata, decifrata davvero) a 0 allegati, e `has:attachment` non la trova; nessun messaggio crypto ha allegati. Invariati `from + has:attachment` = 7 e i nomi dei PDF.
+- **Controprova:** con il vecchio `lib/body.js` (TB 140, fasi corpus+crypto) falliscono esattamente i 9 nuovi controlli (image001.png, chiave+vCard, `OpenPGP_0x….asc` della mail cifrata).
+- **Non coperto:** riferimenti per `Content-Location` invece di `cid:` (libmime li gestisce, rari); immagini inline in `multipart/mixed` (stile iPhone) contano, come in Thunderbird.

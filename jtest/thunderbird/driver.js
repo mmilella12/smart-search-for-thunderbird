@@ -612,6 +612,13 @@ function subjectsIn(part, found = []) {
   return found;
 }
 
+/** The content types (without parameters, lower case) of every part in a getFull() tree. */
+function typesIn(part, found = []) {
+  found.push((part.contentType ?? "").split(";")[0].trim().toLowerCase());
+  for (const child of part.parts ?? []) typesIn(child, found);
+  return found;
+}
+
 async function phaseCrypto(root, hold) {
   const { indexer, texts } = api;
   const status = await (await fetchExtension("crypto/status.json")).json();
@@ -662,6 +669,12 @@ async function phaseCrypto(root, hold) {
       + `${missing.length ? `: missing ${missing.join(", ")}` : ""}${a.failReason ? `; ${a.failReason}` : ""}`
       + `${a.full.thunderbirdError ? ` (${a.full.thunderbirdError})` : ""}`);
     if (!a.decrypted) out(`  structure:\n${describeStructure(a.full)}`);
+    // Only parts of the encryption (version part, ciphertext, signature, the sender's public key): no attachments.
+    const typesMissing = (m.typesInside ?? []).filter((type) => !typesIn(a.full).includes(type));
+    check(a.attachments === 0 && !typesMissing.length,
+      `${what}: reader: ${a.attachments} attachments ${JSON.stringify(a.attachmentNames)} (0 expected)`
+      + `${m.typesInside?.length ? `, decrypted tree has ${m.typesInside.join(", ")}` : ""}`
+      + `${typesMissing.length ? `: missing ${typesMissing.join(", ")}` : ""}`);
     if (a.subject === m.subject) check(true, `${what}: reader: subject ${JSON.stringify(a.subject)}`);
     else if (decryptedOk[m.file] && !subjectAvailable[m.file]) {
       skip(`${what}: protected subject ${JSON.stringify(m.subject)} not in the tree Thunderbird's getFull() returns `
@@ -678,6 +691,9 @@ async function phaseCrypto(root, hold) {
     }
     check(wrong.length === 0, `${what}: live search finds ${queries.map((q) => JSON.stringify(q)).join(", ")} (decrypted)`
       + (wrong.length ? `: ${wrong.join("; ")}` : ""));
+    const withAttachment = `has:attachment ${m.bodyWord}`;
+    const attachmentHit = (await runSearch({ text: `in:Crypto ${withAttachment}` })).results.some((r) => r.msg.startsWith(`${m.messageId}|`));
+    check(!attachmentHit, `${what}: live search does not find ${JSON.stringify(withAttachment)}`);
   }
   liveOnly(hold, false);
   const keys = messages.filter((m) => headers[m.file] && decryptedOk[m.file]).map((m) => keyOf(headers[m.file]));
@@ -690,9 +706,9 @@ async function phaseCrypto(root, hold) {
     const what = `${kinds[m.kind]} ${m.file}`;
     const [record] = await indexer.store().getTexts([keyOf(headers[m.file])]);
     const subjectOk = !subjectAvailable[m.file] || record?.subject === m.subject;
-    check(record?.decrypted === true && record.encrypted === true && subjectOk && record.body.includes(m.bodyWord),
+    check(record?.decrypted === true && record.encrypted === true && subjectOk && record.body.includes(m.bodyWord) && record.attachments === 0,
       `${what}: text index record: ${record ? `encrypted ${record.encrypted}, decrypted ${record.decrypted}, subject ${JSON.stringify(record.subject)}, `
-        + `body has ${m.bodyWord}: ${record.body.includes(m.bodyWord)}` : "none"}`);
+        + `body has ${m.bodyWord}: ${record.body.includes(m.bodyWord)}, ${record.attachments} attachments` : "none"}`);
     const found = await runSearch({ text: `in:Crypto ${m.bodyWord}` });
     const hit = found.results.find((r) => r.msg.startsWith(`${m.messageId}|`));
     check(Boolean(hit?.decrypted) && found.progress.cached === found.progress.total - undecrypted,

@@ -1,0 +1,39 @@
+Message-ID: <key-and-vcard@corpus.smartsearch.test>
+Date: Tue, 17 Jan 2023 10:00:00 +0100
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: My key and my card
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed-17"
+
+--mixed-17
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+My public key and my card: keyvcardword.
+
+--mixed-17
+Content-Type: application/pgp-keys; name="OpenPGP_0x0123456789ABCDEF.asc"
+Content-Description: OpenPGP public key
+Content-Disposition: attachment; filename="OpenPGP_0x0123456789ABCDEF.asc"
+Content-Transfer-Encoding: 7bit
+
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+xjMEY8Z0ABYJKwYBBAHaRw8BAQdAkeyblocksecretAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+=abcd
+-----END PGP PUBLIC KEY BLOCK-----
+
+--mixed-17
+Content-Type: text/vcard; charset=UTF-8; name="Alice Example.vcf"
+Content-Disposition: attachment; filename="Alice Example.vcf"
+Content-Transfer-Encoding: 7bit
+
+BEGIN:VCARD
+VERSION:4.0
+FN:Alice Example
+EMAIL:alice@example.com
+NOTE:vcardnoteword
+END:VCARD
+
+--mixed-17--

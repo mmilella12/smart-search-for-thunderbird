@@ -103,6 +103,18 @@
       "encrypted": false, "decrypted": false, "indexed": true,
       "find": ["encodedfilesword", "has:attachment encodedfilesword"],
       "notFind": ["marzo", "JVBERi0"]
+    },
+    {
+      "file": "16-inline-image.eml", "messageId": "inline-image@corpus.smartsearch.test", "subject": "Signature with a logo",
+      "attachments": 0, "attachmentNames": [], "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["inlineimageword"],
+      "notFind": ["has:attachment inlineimageword", "iVBORw0KGgo"]
+    },
+    {
+      "file": "17-key-and-vcard.eml", "messageId": "key-and-vcard@corpus.smartsearch.test", "subject": "My key and my card",
+      "attachments": 0, "attachmentNames": [], "encrypted": false, "decrypted": false, "indexed": true,
+      "find": ["keyvcardword"],
+      "notFind": ["has:attachment keyvcardword", "keyblocksecret", "vcardnoteword"]
     }
   ]
 }
