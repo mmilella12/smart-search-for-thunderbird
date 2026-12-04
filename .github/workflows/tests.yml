@@ -2,7 +2,7 @@
 # - node: unit and integration tests in Node (fake Thunderbird API, fake-indexeddb).
 # - thunderbird: the extension in real headless Thunderbird with a generated
 #   mail corpus (jtest/thunderbird/run.sh), on the oldest supported ESR
-#   (manifest.json: strict_min_version 128.0.1) and on the current one.
+#   (manifest.json: strict_min_version 128.2.0) and on the current one.
 name: Tests
 
 on:

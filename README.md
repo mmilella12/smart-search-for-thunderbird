@@ -51,7 +51,9 @@ Values with spaces go in quotes: `from:"Mario Rossi"`. A query can be filters on
 2. In Thunderbird: **Add-ons and Themes** → gear icon → **Install Add-on From File…** and pick the `.xpi`.
 3. Click the **Smart Search** button in the toolbar.
 
-Updates install automatically after that. Requires **Thunderbird 128.0.1 or later**.
+Updates install automatically after that. Requires **Thunderbird 128.2 or later**.
+
+The `smart-search-<version>-atn.xpi` file of each release is the same extension for [addons.thunderbird.net](https://addons.thunderbird.net), without the GitHub update link.
 
 ## How it works
 

@@ -1,7 +1,9 @@
 # Manual release: GitHub → Actions → Release → Run workflow, then type the new version.
 # Runs only if the version is higher than the one in manifest.json. Then it:
 # 1. writes the version to manifest.json and commits it
-# 2. builds the .xpi and creates a GitHub Release with it
+# 2. builds the two .xpi files and creates a GitHub Release with them: smart-search-X.xpi
+#    (updates itself from updates.json) and smart-search-X-atn.xpi, to upload by hand to
+#    addons.thunderbird.net (no update_url: ATN refuses it)
 # 3. updates updates.json on main, so Thunderbird installs the new version.
 name: Release
 

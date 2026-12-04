@@ -133,10 +133,12 @@ suite("scripts/build.py", () => {
     build = python(["scripts/build.py", "--repo", "owner/name"], copy);
   });
 
-  test("builds the .xpi and updates.json into dist/ of the copy", () => {
+  test("builds the two .xpi files and updates.json into dist/ of the copy", () => {
     assert.equal(build.status, 0, build.stderr);
     const xpi = path.join(copy, "dist", `smart-search-${manifest.version}.xpi`);
     assert.ok(fs.existsSync(xpi), `${xpi} exists`);
+    assert.deepEqual(fs.readdirSync(path.join(copy, "dist")).sort(),
+      [`smart-search-${manifest.version}-atn.xpi`, `smart-search-${manifest.version}.xpi`, "updates.json"]);
     files = readZip(xpi);
     assert.ok(Object.keys(files).length > 0);
   });
@@ -181,6 +183,25 @@ suite("scripts/build.py", () => {
     assert.ok(files, "the build worked");
     const extra = Object.keys(files).filter((file) => /^(?:jtest|scripts|dist|\.github|\.git)\/|node_modules\/|\.test\.m?js$/.test(file));
     assert.deepEqual(extra, []);
+  });
+
+  test("the package for addons.thunderbird.net: the same files, the manifest without update_url", () => {
+    assert.ok(files, "the build worked");
+    const atn = readZip(path.join(copy, "dist", `smart-search-${manifest.version}-atn.xpi`));
+    assert.deepEqual(Object.keys(atn).sort(), Object.keys(files).sort());
+    for (const [name, content] of Object.entries(atn)) if (name !== "manifest.json") assert.equal(content, files[name], name);
+    const expected = structuredClone(manifest);
+    delete expected.browser_specific_settings.gecko.update_url;
+    assert.deepEqual(JSON.parse(atn["manifest.json"]), expected, "addons.thunderbird.net refuses update_url");
+    assert.ok(manifest.browser_specific_settings.gecko.update_url, "the GitHub package keeps it");
+  });
+
+  test("strict_min_version is a version addons.thunderbird.net knows (X.0, or a listed point release)", () => {
+    // https://addons.thunderbird.net/thunderbird/pages/appversions/ lists X.0 for every version and only a few point
+    // releases (128.2.0, 115.10.0): 128.0.1 is refused ("cannot determine the minimum and maximum version").
+    const LISTED_POINT_RELEASES = ["115.10.0", "128.2.0"];
+    const min = manifest.browser_specific_settings.gecko.strict_min_version;
+    assert.ok(/^\d+\.0$/.test(min) || LISTED_POINT_RELEASES.includes(min), min);
   });
 });
 

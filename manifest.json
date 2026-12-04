@@ -7,7 +7,7 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "thunderbird-smart-search@extensions",
-      "strict_min_version": "128.0.1",
+      "strict_min_version": "128.2.0",
       "update_url": "https://raw.githubusercontent.com/mmilella12/thunderbird-smart-search/main/updates.json"
     }
   },

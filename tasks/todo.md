@@ -22,3 +22,11 @@ Plan: `~/.claude/plans/refine-attachment-policy-non-typed-salamander.md` (approv
 - [x] Corpus `18-invitation.eml` (stile Google: text/calendar nell'alternative + `invite.ics`) → 0 allegati
 - [x] Docs: README, docs/DESCRIPTION.md
 - [x] TB reale: 140.17 282 ok / 0 falliti / 1 skip; 128.14 280 ok / 0 falliti / 2 skip (skip già noti). Controprova: il codice di HEAD (v3) dà ["invite.ics"], il nuovo []
+
+## Pubblicazione su addons.thunderbird.net (2026-12-04)
+Errori di ATN: "impossibile determinare versione minima e massima" (128.0.1 non è nella lista appversions di ATN: per la 128 solo 128.0, 128.2.0, 128.*) e "update_url is not allowed". Scelta dell'utente: due canali, GitHub + ATN.
+- [x] `manifest.json`: `strict_min_version` 128.2.0
+- [x] `scripts/build.py`: due pacchetti, `smart-search-X.xpi` (con update_url) e `smart-search-X-atn.xpi` (senza), stessi file. `CONTENTS` resta la lista completa (la legge anche `run.sh`)
+- [x] Test build-script: pacchetto ATN = stessi file, manifest senza update_url; min version accettata da ATN → `npm test` 255/255
+- [x] Workflow (commenti), README, docs/DESCRIPTION.md
+- [x] TB reale: 128.14 280 ok / 0 falliti / 2 skip; 140.17 282 ok / 0 falliti / 1 skip (skip già noti). Primo tentativo rotto da me: avevo tolto manifest.json da CONTENTS, che run.sh legge

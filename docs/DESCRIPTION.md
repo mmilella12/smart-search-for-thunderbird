@@ -143,9 +143,9 @@ Tells Thunderbird what the extension is.
 - `browser_action`: the toolbar button.
 - `options_ui`: the options page (`options/options.html`), shown in the Add-ons Manager.
 - `background`: the always-running page `background.html` (`persistent: true`), which loads `background.js` as an ES module so it can import `lib/indexer.js`.
-- `strict_min_version: 128.0.1`: minimum Thunderbird version. Decrypting in `messages.getFull()` needs Thunderbird 125+, and 128 is the matching ESR; `messages.query()` accepts a list of folders from 128.0.1. To switch to `manifest_version: 3`, rename `browser_action` to `action`, in both `manifest.json` and `background.js`.
+- `strict_min_version: 128.2.0`: minimum Thunderbird version. Decrypting in `messages.getFull()` needs Thunderbird 125+, and 128 is the matching ESR; `messages.query()` accepts a list of folders from 128.0.1. addons.thunderbird.net accepts only the versions on its [list](https://addons.thunderbird.net/thunderbird/pages/appversions/): `X.0` and a few point releases. For 128 there are `128.0` and `128.2.0`, not `128.0.1`, so the minimum is 128.2.0. To switch to `manifest_version: 3`, rename `browser_action` to `action`, in both `manifest.json` and `background.js`.
 - `id`: the extension's identifier. **Never change it** after the first install: Thunderbird matches updates by this ID.
-- `update_url`: where Thunderbird checks for new versions (`updates.json` on the `main` branch). See [Automatic updates](#automatic-updates).
+- `update_url`: where Thunderbird checks for new versions (`updates.json` on the `main` branch). See [Automatic updates](#automatic-updates). Only in the GitHub package: addons.thunderbird.net refuses it, so its package is built without it.
 
 ### `background.html` and `background.js`
 - When the button is clicked, opens `search/search.html` in a new tab.
@@ -352,14 +352,17 @@ The release is **manual**: pushing to `main` never publishes anything.
 Do not edit `version` in `manifest.json` by hand: the workflow does it. The `release.yml` workflow:
 1. runs `scripts/bump_version.py` and **stops with an error** if the version is not valid, not higher than the one in `manifest.json`, or already released;
 2. writes the new version to `manifest.json` and commits it to `main` ("Release v<version>");
-3. runs `scripts/build.py` to build `smart-search-<version>.xpi` and `updates.json`;
-4. creates the GitHub Release `v<version>` with the `.xpi` attached;
+3. runs `scripts/build.py` to build `smart-search-<version>.xpi`, `smart-search-<version>-atn.xpi` and `updates.json`;
+4. creates the GitHub Release `v<version>` with both `.xpi` files attached;
 5. commits the new `updates.json` to `main`. This happens last, so Thunderbird never sees a version whose `.xpi` is not online yet.
 
 Valid versions are 1 to 4 numbers separated by dots, without leading zeros (`0.2.0`, `1.0`, `1.2.3.4`). The current version is `0.1.0`, so the first release must be higher (e.g. `0.1.1` or `0.2.0`).
 
+### addons.thunderbird.net
+Each release also has `smart-search-<version>-atn.xpi`: the same files, with the manifest without `update_url`, which addons.thunderbird.net refuses (it updates the add-ons it hosts itself). Upload it by hand on the add-on's page on addons.thunderbird.net. No source code is needed for the review: there is no build step, the `.xpi` is a zip of the files in the repository. Installs from addons.thunderbird.net update from there, installs from GitHub from `updates.json`: the two channels are independent.
+
 ### First install (once per computer)
-1. Download the `.xpi` from the repository's **Releases** page.
+1. Download `smart-search-<version>.xpi` (not the `-atn` one) from the repository's **Releases** page.
 2. In Thunderbird: **Add-ons and Themes** → gear icon → **Install Add-on From File…** → pick the `.xpi`.
 3. From now on, updates are automatic. To check right away instead of waiting: **Add-ons and Themes** → gear icon → **Check for Updates**.
 
