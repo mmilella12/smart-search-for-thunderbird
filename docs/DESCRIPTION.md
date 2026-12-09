@@ -146,7 +146,7 @@ Tells Thunderbird what the extension is.
 - `options_ui`: the options page (`options/options.html`), shown in the Add-ons Manager.
 - `background`: the always-running page `background.html` (`persistent: true`), which loads `background.js` as an ES module so it can import `lib/indexer.js`.
 - `strict_min_version: 128.2.0`: minimum Thunderbird version. Decrypting in `messages.getFull()` needs Thunderbird 125+, and 128 is the matching ESR; `messages.query()` accepts a list of folders from 128.0.1. addons.thunderbird.net accepts only the versions on its [list](https://addons.thunderbird.net/thunderbird/pages/appversions/): `X.0` and a few point releases. For 128 there are `128.0` and `128.2.0`, not `128.0.1`, so the minimum is 128.2.0. To switch to `manifest_version: 3`, rename `browser_action` to `action`, in both `manifest.json` and `background.js`.
-- `id`: the extension's identifier, `smart-search-for-thunderbird@extensions`. **Never change it** again: Thunderbird matches updates by this ID, and addons.thunderbird.net ties the listing to it. It was changed once, after version 1.1.1, from `thunderbird-smart-search@extensions`, because Mozilla's trademark rules do not allow names that start with "Thunderbird" ("… for Thunderbird" is fine). Installs of 1.1.1 or earlier are a different add-on for Thunderbird and do not update: uninstall them and install the new version (the index is built again).
+- `id`: the extension's identifier, `smart-search-for-thunderbird@extensions`. **Never change it** again: Thunderbird matches updates by this ID, and addons.thunderbird.net ties the listing to it. It was changed once, after version 1.1.2, from `thunderbird-smart-search@extensions`, because Mozilla's trademark rules do not allow names that start with "Thunderbird" ("… for Thunderbird" is fine). Installs of 1.1.2 or earlier are a different add-on for Thunderbird and do not update: uninstall them and install the new version (the index is built again).
 - `update_url`: where Thunderbird checks for new versions (`updates.json` on the `main` branch). See [Automatic updates](#automatic-updates). Only in the GitHub package: addons.thunderbird.net refuses it, so its package is built without it.
 
 ### `background.html` and `background.js`
@@ -373,7 +373,7 @@ Each release also has `smart-search-<version>-atn.xpi`: the same files, with the
 - Thunderbird does not require add-ons to be signed, so the `.xpi` is installed as it is.
 - If a new version asks for new permissions, Thunderbird asks the user to approve them before updating.
 - The repository must stay **public**, otherwise Thunderbird cannot download `updates.json` and the `.xpi`.
-- To build locally: `python3 scripts/build.py --repo mmilella12/thunderbird-smart-search` (output in `dist/`, ignored by git).
+- To build locally: `python3 scripts/build.py --repo mmilella12/smart-search-for-thunderbird` (output in `dist/`, ignored by git).
 
 ## Next phases
 See the roadmap in [TODO.md](TODO.md).

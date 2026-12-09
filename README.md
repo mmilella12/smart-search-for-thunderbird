@@ -47,13 +47,13 @@ Values with spaces go in quotes: `from:"Mario Rossi"`. A query can be filters on
 
 ## Installation
 
-1. Download the latest `smart-search-<version>.xpi` from the [Releases](https://github.com/mmilella12/thunderbird-smart-search/releases) page.
+1. Download the latest `smart-search-<version>.xpi` from the [Releases](https://github.com/mmilella12/smart-search-for-thunderbird/releases) page.
 2. In Thunderbird: **Add-ons and Themes** → gear icon → **Install Add-on From File…** and pick the `.xpi`.
 3. Click the **Smart Search** button in the toolbar.
 
 Updates install automatically after that. Requires **Thunderbird 128.2 or later**.
 
-**Installed version 1.1.1 or earlier?** The add-on ID changed after 1.1.1 (now `smart-search-for-thunderbird@extensions`), so those installs do not update: remove the old Smart Search in **Add-ons and Themes**, then install the new `.xpi`. Removing it also deletes its index; the new version builds its own.
+**Installed version 1.1.2 or earlier?** The add-on ID changed after 1.1.2 (now `smart-search-for-thunderbird@extensions`), so those installs do not update: remove the old Smart Search in **Add-ons and Themes**, then install the new `.xpi`. Removing it also deletes its index; the new version builds its own.
 
 The `smart-search-<version>-atn.xpi` file of each release is the same extension for [addons.thunderbird.net](https://addons.thunderbird.net), without the GitHub update link.
 
@@ -106,7 +106,7 @@ Slides/                team presentation (Marp)
 Build locally:
 
 ```sh
-python3 scripts/build.py --repo mmilella12/thunderbird-smart-search   # output in dist/
+python3 scripts/build.py --repo mmilella12/smart-search-for-thunderbird   # output in dist/
 ```
 
 ### Releasing

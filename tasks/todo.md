@@ -40,7 +40,8 @@ Errori di ATN: "impossibile determinare versione minima e massima" (128.0.1 non 
 ## Nuovo ID (2026-12-09, marchio Mozilla: niente nomi che iniziano con "Thunderbird")
 - [x] `manifest.json`: id `smart-search-for-thunderbird@extensions` (un ID deve essere `nome@qualcosa` o un GUID)
 - [x] `run.sh`: il file proxy prende l'ID dal manifest invece che scritto a mano
-- [x] Docs: DESCRIPTION (`id`: cambiato una volta dopo la 1.1.1, il perché), README (chi ha la 1.1.1: disinstalla e reinstalla)
+- [x] Docs: DESCRIPTION (`id`: cambiato una volta dopo la 1.1.2 — la 1.1.2 è uscita ancora col vecchio ID —, il perché), README (chi ha la 1.1.2 o prima: disinstalla e reinstalla)
 - [x] `npm test` 256/256
 - [x] TB reale: 128.14 280 ok / 0 falliti; 140.17 282 ok / 0 falliti; installato come smart-search-for-thunderbird@extensions
 - Da fare a mano: ATN → nuovo add-on (la scheda in revisione è legata al vecchio ID), cancellare la richiesta vecchia
+- [x] Repo rinominato su GitHub in `mmilella12/smart-search-for-thunderbird` (dall'utente): `update_url`, link e comandi di build in README/DESCRIPTION, slide; il vecchio indirizzo reindirizza (anche il raw di updates.json)

@@ -160,4 +160,4 @@ When decryption fails (Primary Password locked, missing key):
 
 **Try it**: download the `.xpi` from GitHub Releases → *Add-ons → Install Add-on From File*
 
-<span class="small">github.com/mmilella12/thunderbird-smart-search</span>
+<span class="small">github.com/mmilella12/smart-search-for-thunderbird</span>
