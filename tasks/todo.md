@@ -36,3 +36,11 @@ Errori di ATN: "impossibile determinare versione minima e massima" (128.0.1 non 
 - [x] `manifest.json`: `icons` (PNG) + `browser_action.default_icon` (SVG); `build.py` CONTENTS + "icons"
 - [x] Test build: ogni PNG è grande quanto la sua chiave (ATN lo controlla) → `npm test` 256/256
 - [x] TB reale 128.14 (280 ok, 0 falliti) e 140.17 (282 ok, 0 falliti); nessun avviso di manifest nei log
+
+## Nuovo ID (2026-12-09, marchio Mozilla: niente nomi che iniziano con "Thunderbird")
+- [x] `manifest.json`: id `smart-search-for-thunderbird@extensions` (un ID deve essere `nome@qualcosa` o un GUID)
+- [x] `run.sh`: il file proxy prende l'ID dal manifest invece che scritto a mano
+- [x] Docs: DESCRIPTION (`id`: cambiato una volta dopo la 1.1.1, il perché), README (chi ha la 1.1.1: disinstalla e reinstalla)
+- [x] `npm test` 256/256
+- [x] TB reale: 128.14 280 ok / 0 falliti; 140.17 282 ok / 0 falliti; installato come smart-search-for-thunderbird@extensions
+- Da fare a mano: ATN → nuovo add-on (la scheda in revisione è legata al vecchio ID), cancellare la richiesta vecchia

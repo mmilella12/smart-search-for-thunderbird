@@ -370,7 +370,10 @@ fi
 # The extension goes in last (it would start the driver in the first start): the add-on database the
 # first start wrote is removed, so that this start scans the profile's extensions directory.
 rm -f "$PROFILE/extensions.json" "$PROFILE/addonStartup.json.lz4"
-echo "$EXT" > "$PROFILE/extensions/thunderbird-smart-search@extensions"
+# A proxy file named after the add-on ID (from manifest.json), with the path of the copy.
+ADDON_ID=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["browser_specific_settings"]["gecko"]["id"])' "$EXT/manifest.json") \
+  || die "no add-on ID in manifest.json"
+echo "$EXT" > "$PROFILE/extensions/$ADDON_ID"
 STARTED=$(date +%s)
 start_thunderbird "$LOG"
 OUTCOME=timeout

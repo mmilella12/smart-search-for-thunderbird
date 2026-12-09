@@ -53,6 +53,8 @@ Values with spaces go in quotes: `from:"Mario Rossi"`. A query can be filters on
 
 Updates install automatically after that. Requires **Thunderbird 128.2 or later**.
 
+**Installed version 1.1.1 or earlier?** The add-on ID changed after 1.1.1 (now `smart-search-for-thunderbird@extensions`), so those installs do not update: remove the old Smart Search in **Add-ons and Themes**, then install the new `.xpi`. Removing it also deletes its index; the new version builds its own.
+
 The `smart-search-<version>-atn.xpi` file of each release is the same extension for [addons.thunderbird.net](https://addons.thunderbird.net), without the GitHub update link.
 
 ## How it works
