@@ -20,7 +20,7 @@ DIST = ROOT / "dist"
 PACKAGE_NAME = "smart-search"
 # Files and folders that go inside the .xpi (paths relative to the repo root).
 # jtest/thunderbird/run.sh reads this list too.
-CONTENTS = ["manifest.json", "background.html", "background.js", "lib", "search", "options"]
+CONTENTS = ["manifest.json", "background.html", "background.js", "lib", "search", "options", "icons"]
 
 
 def build_xpi(xpi_path: Path, manifest_text: str) -> None:

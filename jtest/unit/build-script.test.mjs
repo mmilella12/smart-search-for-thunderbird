@@ -196,6 +196,27 @@ suite("scripts/build.py", () => {
     assert.ok(manifest.browser_specific_settings.gecko.update_url, "the GitHub package keeps it");
   });
 
+  test("the icons are in the package, each a PNG of the size its key declares (as addons.thunderbird.net checks)", () => {
+    assert.ok(files, "the build worked");
+    const xpi = path.join(copy, "dist", `smart-search-${manifest.version}.xpi`);
+    const script = [
+      "import json, struct, sys, zipfile",
+      "with zipfile.ZipFile(sys.argv[1]) as z:",
+      "    sizes = {}",
+      "    for name in json.loads(sys.argv[2]):",
+      "        data = z.read(name)",
+      "        sizes[name] = list(struct.unpack('>II', data[16:24])) if data[:8] == b'\\x89PNG\\r\\n\\x1a\\n' else None",
+      "    print(json.dumps(sizes))",
+    ].join("\n");
+    const icons = Object.entries(manifest.icons ?? {});
+    assert.ok(icons.length > 0, "manifest.json has icons");
+    const result = python(["-I", "-c", script, xpi, JSON.stringify(icons.map(([, file]) => file))]);
+    assert.equal(result.status, 0, result.stderr);
+    const sizes = JSON.parse(result.stdout);
+    for (const [size, file] of icons) assert.deepEqual(sizes[file], [Number(size), Number(size)], `${file} (key ${size})`);
+    assert.ok(manifest.browser_action.default_icon in files, "the toolbar icon");
+  });
+
   test("strict_min_version is a version addons.thunderbird.net knows (X.0, or a listed point release)", () => {
     // https://addons.thunderbird.net/thunderbird/pages/appversions/ lists X.0 for every version and only a few point
     // releases (128.2.0, 115.10.0): 128.0.1 is refused ("cannot determine the minimum and maximum version").

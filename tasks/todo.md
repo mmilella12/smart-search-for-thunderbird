@@ -30,3 +30,9 @@ Errori di ATN: "impossibile determinare versione minima e massima" (128.0.1 non 
 - [x] Test build-script: pacchetto ATN = stessi file, manifest senza update_url; min version accettata da ATN → `npm test` 255/255
 - [x] Workflow (commenti), README, docs/DESCRIPTION.md
 - [x] TB reale: 128.14 280 ok / 0 falliti / 2 skip; 140.17 282 ok / 0 falliti / 1 skip (skip già noti). Primo tentativo rotto da me: avevo tolto manifest.json da CONTENTS, che run.sh legge
+
+## Icona (2026-12-09, avviso di ATN "Adding an add-on icon in manifest.json improves user acceptance")
+- [x] `icons/smart-search.svg` (busta + lente su quadrato blu; toolbar, sorgente) + PNG 32/48/64/96/128 (ImageMagick + librsvg, comando in docs/DESCRIPTION.md)
+- [x] `manifest.json`: `icons` (PNG) + `browser_action.default_icon` (SVG); `build.py` CONTENTS + "icons"
+- [x] Test build: ogni PNG è grande quanto la sua chiave (ATN lo controlla) → `npm test` 256/256
+- [x] TB reale 128.14 (280 ok, 0 falliti) e 140.17 (282 ok, 0 falliti); nessun avviso di manifest nei log

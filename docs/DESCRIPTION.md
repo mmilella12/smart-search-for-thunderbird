@@ -116,6 +116,7 @@ Hack-week/
 │   ├── search.js
 │   ├── index-status.js  the index status in words (search and options pages)
 │   └── log-panel.js     activity log panel (Log button in the toolbar)
+├── icons/               the add-on's icon: smart-search.svg (toolbar, source of the PNGs) and PNGs of 32-128 px
 ├── options/             the add-on's options: index status, Verify & repair, Delete index
 │   ├── options.html
 │   ├── options.css
@@ -140,7 +141,8 @@ Hack-week/
 Tells Thunderbird what the extension is.
 - `author`: the authors, shown in the extension's details in the Add-ons Manager.
 - `permissions`: `messagesRead` to read messages, `accountsRead` to read accounts and folders, `unlimitedStorage` so that the saved index is never evicted (a permission with no install prompt, as far as we know: check it on the next update).
-- `browser_action`: the toolbar button.
+- `browser_action`: the toolbar button, with the icon `icons/smart-search.svg`.
+- `icons`: the add-on's icon in the Add-ons Manager and on addons.thunderbird.net: PNGs of 32 to 128 px (each one exactly the size of its key, which addons.thunderbird.net checks), made from `icons/smart-search.svg`. After changing the SVG, make them again with `for s in 32 48 64 96 128; do magick -background none -density 384 icons/smart-search.svg -resize ${s}x${s} -depth 8 -strip icons/smart-search-$s.png; done` (ImageMagick with librsvg).
 - `options_ui`: the options page (`options/options.html`), shown in the Add-ons Manager.
 - `background`: the always-running page `background.html` (`persistent: true`), which loads `background.js` as an ES module so it can import `lib/indexer.js`.
 - `strict_min_version: 128.2.0`: minimum Thunderbird version. Decrypting in `messages.getFull()` needs Thunderbird 125+, and 128 is the matching ESR; `messages.query()` accepts a list of folders from 128.0.1. addons.thunderbird.net accepts only the versions on its [list](https://addons.thunderbird.net/thunderbird/pages/appversions/): `X.0` and a few point releases. For 128 there are `128.0` and `128.2.0`, not `128.0.1`, so the minimum is 128.2.0. To switch to `manifest_version: 3`, rename `browser_action` to `action`, in both `manifest.json` and `background.js`.

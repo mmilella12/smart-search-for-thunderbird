@@ -80,6 +80,7 @@ Full technical details: [DESCRIPTION.md](DESCRIPTION.md). Roadmap and design dec
 manifest.json          extension configuration (MV2, persistent background)
 background.js          opens the search page, runs the saved index
 search/                UI: search page, chips, activity log panel
+icons/                 the add-on's icon (SVG source + PNGs)
 lib/                   engine
   search.js            search(): candidates, Worker over the index, live reads
   reader.js / body.js  reads a message (getFull + decryption), extracts text
